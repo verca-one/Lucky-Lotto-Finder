@@ -1,5 +1,6 @@
 // 연금 · 스피또 지방장 (ax-1.0) — 시·군·구 지방장이 복권마다 따로 낸 TOP5 · 최근 성적 (연구소 연금 연구 · 스피또 연구 화면)
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'briefing_store_widgets.dart' show FavoriteStoreStar;
@@ -71,6 +72,20 @@ class AgentExtraData {
   }
 }
 
+/// 즐겨찾기 지역과 맞는 지방장 지역 (순수 함수) — 이름의 띄어쓰기 · '|' 를 빼고, 한쪽이 다른 쪽을 포함하면 같은 지역으로 봄
+AgentExtraRegion? defaultRegion(List<AgentExtraRegion> regions, List<String> favorites) {
+  String n(String x) => x.replaceAll(RegExp(r'[\s|]'), '');
+  for (final f in favorites) {
+    final k = n(f);
+    if (k.isEmpty) continue;
+    for (final r in regions) {
+      final id = n(r.id);
+      if (id == k || id.endsWith(k) || id.startsWith(k)) return r;
+    }
+  }
+  return null;
+}
+
 /// 지방장 영역 — lottery: 'pension' | 'speetto'
 class AgentExtraSection extends StatefulWidget {
   final String lottery;
@@ -90,6 +105,34 @@ class _AgentExtraSectionState extends State<AgentExtraSection> {
     }
   }();
   final Map<String, String> _pick = {};
+  List<String> _favRegions = const []; // 지역 메뉴에서 즐겨찾기한 지역 (긴 이름 = 시·군·구 먼저)
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPrefs();
+  }
+
+  String _prefKey(String title) => 'agent_extra_pick_${widget.lottery}_$title';
+
+  /// 고른 지역 기억 · 즐겨찾기 지역 읽기 — 기본이 '기록 많은 지역(부천시 등)'으로만 잡히던 것을 고침
+  Future<void> _loadPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final fav = [...prefs.getStringList('favorite_regions') ?? const <String>[]]..sort((a, b) => b.length.compareTo(a.length));
+      final saved = {
+        for (final k in prefs.getKeys())
+          if (k.startsWith('agent_extra_pick_${widget.lottery}_')) k.substring('agent_extra_pick_${widget.lottery}_'.length): prefs.getString(k) ?? '',
+      };
+      if (!mounted) return;
+      setState(() {
+        _favRegions = fav;
+        for (final e in saved.entries) {
+          _pick.putIfAbsent(e.key, () => e.value);
+        }
+      });
+    } catch (_) {} // 못 읽으면 기록 많은 지역 그대로
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -133,7 +176,10 @@ class _AgentExtraSectionState extends State<AgentExtraSection> {
             style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
       );
     }
-    final sel = b.regions.firstWhere((r) => r.id == _pick[b.title], orElse: () => b.regions.first);
+    final byFav = defaultRegion(b.regions, _favRegions);
+    final picked = b.regions.where((r) => r.id == _pick[b.title]).firstOrNull;
+    final sel = picked ?? byFav ?? b.regions.first;
+    final why = picked != null ? '고른 지역' : byFav != null ? '즐겨찾기 지역' : '기록이 가장 많은 지역 (지역을 고르면 기억합니다)';
     final rate = b.backEvents == 0 ? 0 : (100 * b.backHits / b.backEvents).round();
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -151,8 +197,12 @@ class _AgentExtraSectionState extends State<AgentExtraSection> {
             for (final r in b.regions)
               DropdownMenuItem(value: r.id, child: Text('${r.label} · 기록 ${r.events}건 · 판매점 ${r.stores}곳', style: const TextStyle(fontSize: 12.5))),
           ],
-          onChanged: (v) => setState(() => _pick[b.title] = v ?? sel.id),
+          onChanged: (v) {
+            setState(() => _pick[b.title] = v ?? sel.id);
+            SharedPreferences.getInstance().then((p) => p.setString(_prefKey(b.title), v ?? sel.id));
+          },
         ),
+        Text('지금 보는 곳: $why', key: ValueKey('agent_extra_why_${b.title}'), style: TextStyle(fontSize: 10.5, color: Colors.grey.shade700)),
         Text('이 지방장 성적: 지역 1·2등 ${sel.backEvents}건 중 ${sel.backHits}건 TOP5 안',
             style: TextStyle(fontSize: 10.5, color: Colors.grey.shade700)),
         for (final e in sel.top.asMap().entries)
