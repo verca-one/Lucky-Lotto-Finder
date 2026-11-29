@@ -134,7 +134,7 @@ python tools/run_workflow.py research-strategy.yml
 - 커밋은 전체 테스트 통과일 때만: `flutter test 2>&1 | tail -1 | tee /dev/stderr | grep -q "All tests passed" && git commit ...` (`tail` 만 쓰면 실패해도 커밋된다).
 - 연구 워커를 로컬에서 돌릴 땐 `--dry-run` 만 (저장은 `GITHUB_ACTIONS=true` 에서만). 읽기용 접속값은 `supabase_config._FALLBACK_URL` / `_FALLBACK_KEY` 를 환경변수로 넘겨 쓰고 값은 출력하지 않는다.
 - 폰에는 debug 서명 앱이 깔려 있다. `INSTALL_FAILED_UPDATE_INCOMPATIBLE` 이면 사용자에게 앱 삭제를 요청한다(`adb uninstall` 은 막혀 있음).
-- 푸쉬는 사용자가 한다. 커밋 후 `git push` 를 요청한다.
+- 푸쉬는 Claude 가 한다 (2026-11-29 사용자 지시). 테스트 통과 · 커밋 뒤 `git push origin main` 까지 하고, 올라간 커밋을 보고한다. 사용자의 미커밋 파일은 여전히 커밋 · 푸쉬하지 않는다.
 - Bash heredoc 으로 큰 Python 패치를 넘기면 따옴표 때문에 깨진다 → 패치 스크립트를 파일로 써서 실행한다.
   CRLF 파일(`pubspec.yaml` 등)은 읽을 때 줄바꿈을 바꾸면 파일 전체가 바뀐 것처럼 보이니, 바이트로 읽고 원래 줄바꿈으로 되돌려 쓴다.
 - `pubspec.yaml` 의 `version:` 줄은 사용자가 스토어 올릴 때 직접 바꾼다(미커밋 유지). 의존성 · 에셋을 추가하면 그 hunk 만 골라 커밋한다:
