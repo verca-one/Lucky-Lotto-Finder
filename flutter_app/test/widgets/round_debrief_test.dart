@@ -55,7 +55,24 @@ void main() {
     expect(find.text('⑤ 1247회 변경점'), findsOneWidget);
   });
 
-  test('요일별 배치 — 토·일 펼침 · 월·화 박스 · 수요일부터 탭', () {
+  testWidgets('채점 세트 수 — 제미나이(가설 트랙) 5세트까지 20세트', (tester) async {
+    phone(tester);
+    final p = Map<String, dynamic>.from(fixture()['main'] as Map);
+    final groups = (p['numbers'] as Map)['groups'] as List;
+    groups.add({
+      'key': 'hypothesis', 'label': '제미나이 추천번호', 'role': '브리핑 ⑤ 가설',
+      'sets': [
+        for (var i = 0; i < 5; i++)
+          {'numbers': [1, 2, 3, 4, 5, 7 + i], 'matches': 0, 'bonus': 0, 'rank': 0, 'hits': []},
+      ],
+    });
+    final r = RoundDebrief.fromPayload(p);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: RoundDebriefView(loader: () async => r))));
+    await tester.pumpAndSettle();
+    expect(find.text('20세트 중 5등 1장'), findsOneWidget);
+  });
+
+  test('요일별 배치 —토·일 펼침 · 월·화 박스 · 수요일부터 탭', () {
     // 1246회 추첨 2026-10-17(토). kst(일, 시) = 한국시간
     DateTime kst(int d, int h) => DateTime.utc(2026, 10, d, h).subtract(const Duration(hours: 9));
     expect(debriefPlacement('2026-10-17', kst(17, 23)), DebriefPlacement.inline); // 토 밤

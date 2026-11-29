@@ -289,7 +289,7 @@ class _RoundDebriefViewState extends State<RoundDebriefView> {
           _small('색이 있는 공 = 맞힌 번호 · 회색 = 빗나간 번호. 기준: 무작위 세트의 평균 일치 0.8개.'),
           const SizedBox(height: 8),
           // 브리핑과 같은 구역: 구매할 번호(①~③) · 참고(④⑤, 구매 대상 아님)
-          _sectionHead('구매할 번호 채점 (①~③)', _buySummary(r), const Color(0xFFD84315)),
+          _sectionHead('추천번호 채점 (①~③ · 제미나이)', _buySummary(r), const Color(0xFFD84315)),
           for (final g in r.groups.where((g) => _briefed.contains(g.key))) _group(g, r),
           const SizedBox(height: 4),
           _meanChart(r),
@@ -388,9 +388,10 @@ class _RoundDebriefViewState extends State<RoundDebriefView> {
   /// 그룹별 이번 회차 평균 일치 막대 (무작위 기대 0.8 기준선)
   static const _briefed = {'official', 'popularity', 'purchase'};
 
-  /// 구매할 번호(①~③) 전체 당첨 요약 — '15세트 중 5등 1장'
+  /// 채점한 번호 전체 당첨 요약 — ①~③ + 제미나이(가설 트랙) 포함, '20세트 중 5등 1장'
   static String _buySummary(RoundDebrief r) {
-    final sets = r.groups.where((g) => _briefed.contains(g.key)).expand((g) => g.sets).toList();
+    final sets =
+        r.groups.where((g) => _briefed.contains(g.key) || g.key == 'hypothesis').expand((g) => g.sets).toList();
     if (sets.isEmpty) return '채점할 세트 없음';
     final won = <int, int>{};
     for (final s in sets) {
