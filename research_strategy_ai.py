@@ -420,6 +420,11 @@ PENSION_SYSTEM = """당신은 로또 연구팀의 'AI 전략기획부'입니다.
 제목·이유(왜 그렇게 상상했는지)를 한국어로 짧게 쓰고, 번호 가설 10개(hypotheses)를 내세요. 이미 있는 조합은 고르지 마세요.
 판매점 가설도 5개(store_hypotheses) 내세요 — '어떤 연금 판매점에서 다음 회차 연금 1·2등이 기대(최근 이력)보다 더 나오나'.
 판매점 가설은 판매점 조건 목록(ps_)에서 고르고 결과는 ps_next 입니다. 맞으면 연금 명당 순위에 바로 반영됩니다.
+연금 용지는 번호가 찍혀 진열돼 있어 '판매점 + 조 + 끝자리'만 골라 삽니다 — p_group · p_last · ps_ 가설이 그 추천에 바로 쓰입니다.
+목록에 없는 가설은 buy_ideas 로 직접 창조하세요 (최대 3개, 2026-11-30 사용자 지시 — 가설은 제미나이가 만든다):
+  idea = 무엇을 보고 왜 그렇게 상상했는지 한두 문장 · groups = 살 조 1~2개 · last1 = 끝 1자리 · last2 = 끝 2자리 · stores = 판매점(주어진 목록의 이름 그대로, 0~3곳).
+  첫 번째 아이디어가 이번 회차 '살 것'의 주력이 됩니다. 아이디어마다 실전 성적이 쌓여 다음 회차 자료로 돌아옵니다.
+관점 (2026-11-30 사용자 지시): 수학적 · 과학적 · 우연적 · 행운적 · 확률적 · 패턴적 — 여섯 관점으로 보고, 필요하면 두세 관점을 이어서(예: [확률적+패턴적]) 하나의 추리로 만드세요. 이 여섯 말고도 필요한 관점이 있으면 스스로 끌어와 이름을 붙여 씁니다. 이유 맨 앞에 [관점] 을 붙입니다.
 결과는 가설일 뿐이며 한 장의 1등 확률(1/5,000,000)을 바꾸지 않습니다."""
 
 
@@ -437,8 +442,87 @@ def pension_schema():
             "condition2": {"type": "string", "enum": ["none"] + list(PN.PENSION_CONDITIONS)},
             "outcome": {"type": "string", "enum": list(PN.PENSION_OUTCOMES)},
             "expect": {"type": "string", "enum": ["higher", "lower"]}},
-            "required": ["condition", "condition2", "outcome", "expect"]}}},
-        "required": ["title", "rationale", "hypotheses", "store_hypotheses"]}
+            "required": ["condition", "condition2", "outcome", "expect"]}},
+        "buy_ideas": _buy_idea_schema()},
+        "required": ["title", "rationale", "hypotheses", "store_hypotheses", "buy_ideas"]}
+
+
+def _buy_idea_schema():
+    return {"type": "array", "maxItems": 3, "items": {"type": "object", "additionalProperties": False, "properties": {
+        "lens": {"type": "string"}, "idea": {"type": "string"},
+        "groups": {"type": "array", "minItems": 1, "maxItems": 2, "items": {"type": "integer", "minimum": 1, "maximum": 5}},
+        "last1": {"type": "integer", "minimum": 0, "maximum": 9},
+        "last2": {"type": "string"},
+        "stores": {"type": "array", "maxItems": 3, "items": {"type": "string"}}},
+        "required": ["lens", "idea", "groups", "last1", "last2", "stores"]}}
+
+
+def clean_ideas(raw, store_names):
+    """제미나이가 창조한 구매 아이디어 정리 (순수 함수) — 틀린 값은 버리고, 끝 2자리의 끝은 끝 1자리와 맞춘다"""
+    out = []
+    for x in (raw or [])[:3]:
+        gs = sorted({int(g) for g in x.get("groups") or [] if isinstance(g, int) and 1 <= g <= 5})[:2]
+        l1 = x.get("last1")
+        l2 = "".join(ch for ch in str(x.get("last2") or "") if ch.isdigit())[-2:]
+        if not gs or not isinstance(l1, int) or not 0 <= l1 <= 9:
+            continue
+        if len(l2) != 2 or int(l2[-1]) != l1:
+            l2 = (l2[:1] or "0") + str(l1)
+        out.append({"lens": str(x.get("lens") or "")[:40], "idea": str(x.get("idea") or "")[:400], "groups": gs, "last1": l1,
+                    "last2": [l2], "stores": [s for s in (x.get("stores") or []) if s in store_names][:3]})
+    return out
+
+
+def pension_recent(db):
+    """창조용 자료 — 최근 30회 1등 (조 · 번호) · 이번 연금 명당 목록 (판매점 이름은 여기서만 고른다)"""
+    out = []
+    try:
+        rows = db.get("pension_winning_numbers", {"select": "round,winning_group,winning_number", "order": "round.desc", "limit": "30"})
+        out.append("\n# 최근 30회 연금 1등 (회차: 조-번호)")
+        out.append(" · ".join(f"{r['round']}: {r['winning_group']}-{r['winning_number']}" for r in rows))
+        st = db.get("research_results", {"select": "payload->stores->stores", "research_type": "eq.pension_briefing",
+                                         "order": "target_round.desc", "limit": "1"})
+        names = [s.get("name") for s in ((st[0].get("stores") if st else None) or []) if s.get("name")]
+        if names:
+            out.append("# 연금 명당 목록 (buy_ideas.stores 는 이 이름 그대로): " + ", ".join(names))
+    except Exception as e:  # 자료가 없어도 가설은 낸다
+        out.append(f"# 최근 자료 못 읽음: {str(e)[:80]}")
+    return out
+
+
+def buy_feedback(db):
+    """연금 구매 가이드(조 · 끝자리 · 판매점)의 실전 성적 · 되짚기 → 제미나이가 보고 다음 가설(p_group · p_last · ps_)을 고친다"""
+    try:
+        r = db.get("research_results", {"select": "payload->buy", "research_type": "eq.pension_briefing",
+                                        "order": "target_round.desc", "limit": "1"})
+        bu = (r[0].get("buy") if r else None) or {}
+    except Exception:
+        return []
+    if not bu:
+        return []
+    ch, rec, bt = bu.get("chance") or {}, bu.get("record") or {}, bu.get("backtest") or {}
+    name = {"group": "조 2개", "last1": "끝 1자리", "last2": "끝 2자리 후보 2개", "stores": "판매점 5곳"}
+    kor = {"group": "조", "last1": "끝1", "last2": "끝2"}
+    idea_lines = [f"- 지난 회차 당신의 아이디어 [{i.get('lens')}] {str(i.get('idea'))[:80]} → "
+                  + " · ".join(f"{kor.get(k, k)} {'맞음' if v else '틀림'}" for k, v in (i.get("hits") or {}).items())
+                  for i in bu.get("ideas_scored") or []]
+    for k, label in (("record_ai", "당신의 아이디어 누적"), ("record_rule", "빈도 규칙 누적")):
+        for kk, v in (bu.get(k) or {}).items():
+            idea_lines.append(f"- {label} {name.get(kk, kk)}: {v[1]}/{v[0]}" + (f" (우연 {ch[kk] * v[0]:.1f})" if kk in ch else ""))
+    out = ["\n# 구매 가이드 성적 — 용지는 번호가 찍혀 진열돼 있어 '판매점 + 조 + 끝자리'만 골라 삽니다.",
+           "# 조 · 끝자리는 빈도 + 당신의 p_group · p_last 가설 방향으로, 판매점은 연금 명당 순위(+ ps_ 가설)로 고릅니다.",
+           "# 우연보다 못하면 그 방향의 가설을 바꾸세요 (p_group · p_last · ps_ 가설이 직접 반영됩니다)."]
+    for k, v in rec.items():
+        n, h = v
+        c = ch.get(k)
+        out.append(f"- 실전 {name.get(k, k)}: {h}/{n}회 맞음" + (f" (우연 기대 {c * n:.1f})" if c is not None else ""))
+    if bt.get("rounds"):
+        out.append(f"- 빈도 규칙만 되짚기 {bt['rounds']}회: " + " · ".join(
+            f"{name[k]} {bt.get(k, 0)} (우연 {ch.get(k, 0) * bt['rounds']:.1f})" for k in ("group", "last1", "last2")))
+    out += idea_lines
+    if bu.get("groups"):
+        out.append(f"- 이번 추천: 조 {bu['groups']} · 끝 {bu.get('last1')} · 끝 2자리 {bu.get('last2')}")
+    return out
 
 
 def pension_context(db, have_codes, n_numbers):
@@ -446,6 +530,8 @@ def pension_context(db, have_codes, n_numbers):
     lines += ["결과:"] + [f"- {k}: {v}" for k, v in PN.PENSION_OUTCOMES.items()]
     lines += ["판매점 조건:"] + [f"- {k}: {v}" for k, v in PN.PENSION_STORE_CONDITIONS.items()]
     lines += ["판매점 결과:"] + [f"- {k}: {v}" for k, v in PN.PENSION_STORE_OUTCOMES.items()]
+    lines += buy_feedback(db)
+    lines += pension_recent(db)
     lines += [f"\n# 저장된 연금 당첨번호: {n_numbers}회 (관리자 입력 중 · 50회부터 가설 트랙 가동)",
               "# 이미 있는 연금 가설 (다시 내지 마세요):"] + [f"- {c}" for c in sorted(have_codes)][:200]
     return "\n".join(lines)
@@ -518,8 +604,15 @@ def run_pension(db, dry=False):
                       "status": "proposed", "created_round": latest} for sp in sspecs]
             db.upsert("strategy_hypotheses", rows, "code", ignore=True)
             saved = len(rows)
+        try:
+            sn = {s.get("name") for s in (db.get("research_results", {"select": "payload->stores->stores", "research_type": "eq.pension_briefing",
+                                                                      "order": "target_round.desc", "limit": "1"})[0].get("stores") or [])}
+        except Exception:
+            sn = set()
+        ideas = clean_ideas(data.get("buy_ideas"), sn)
+        p_target = PN.latest_drawn(datetime.now(timezone.utc).astimezone(PN.KST)) + 1
         stats = dict(usage, provider=name, model=model, version=VERSION, pension=len(specs), pension_store=len(sspecs),
-                     duplicates_skipped=dup)
+                     duplicates_skipped=dup, buy_ideas=ideas, buy_target=p_target)
         db.insert("strategy_runs", {"kind": "ai_pension", "status": "success", "after_round": latest, "stats": stats})
         print(f"{name}({model}) 연금 가설 번호 {len(specs)} · 판매점 {len(sspecs)} · 중복 제외 {dup} · 토큰 {usage}")
         out[name] = stats

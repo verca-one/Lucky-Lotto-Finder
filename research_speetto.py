@@ -70,6 +70,20 @@ def speetto_code(spec):
     return f"speetto:{'+'.join(conds)}|{spec['outcome']}|{spec['expect']}"     # 연속 차수의 1등 판매점 목록이 이 비율 넘게 '완전히 같으면' 잘못된 데이터
 
 
+def store_check(ev, firsts, eds):
+    """판매점 예측 되짚기 (순수 함수) — 차수마다 그 전 차수까지의 점수 순위 상위 10 · 50곳이 그 차수 1등을 몇 곳 맞혔나"""
+    g = 0.5 ** (1 / HALF_LIFE)
+    out = {"editions": 0, "firsts": 0, "top10": 0, "top50": 0}
+    for e in eds[len(eds) // 3:]:
+        sc = {c: sum(g ** (e - r) * (1 if t == "first" else SECOND_W) for r, t in x if r < e) for c, x in ev.items()}
+        o = [c for c in sorted(sc, key=lambda k: -sc[k]) if sc[c] > 0]
+        out["editions"] += 1
+        out["firsts"] += len(firsts[e])
+        out["top10"] += len(firsts[e] & set(o[:10]))
+        out["top50"] += len(firsts[e] & set(o[:50]))
+    return out
+
+
 def game_block(db, lt, label):
     rows = db.all("winning_history", {"select": "round,dhlottery_code,prize_tier", "lottery_type": f"eq.{lt}",
                                       "order": "round,dhlottery_code"}, key="round")
@@ -117,7 +131,7 @@ def game_block(db, lt, label):
         out.append({"store_code": c, "name": s.get("store_name") or c, "address": addr, "region": reg,
                     "first": sum(t == "first" for _, t in e), "second": sum(t == "second" for _, t in e),
                     "last_edition": max(r for r, _ in e), "score": round(score[c], 4)})
-    return dict(base, status="ok", stores=out,
+    return dict(base, status="ok", stores=out, check=store_check(ev, firsts, eds),
                 rule=f"1등 기록 반감기 {HALF_LIFE:.0f}차수 감쇠 누적 (2등 {SECOND_W}배) · 시·군·구당 1곳")
 
 
@@ -204,7 +218,9 @@ INFER_SYSTEM = """당신은 로또 연구팀 'AI 브리핑전담부서'에 상�
 과거 1등이 많이 나온 판매점 목록을 읽고, 게임마다 살 차수 하나와 노려볼 지역 또는 판매점을 최대 3곳 고릅니다.
 - 한 장의 1등 확률은 차수 선택으로만 달라집니다(남은 1등 ÷ 안 팔린 장수). 판매점 선택은 확률을 바꾸지 않으니 '가설'로 씁니다.
 - 판매점은 반드시 주어진 목록의 이름 그대로, 지역은 시·도 이름으로 씁니다.
-- why 는 주어진 수치를 근거로 한 한국어 한 문장. summary 는 2~3문장."""
+- why 는 주어진 수치를 근거로 한 한국어 한 문장. summary 는 2~3문장.
+- 관점 (2026-11-30 사용자 지시): 수학적 · 과학적 · 우연적 · 행운적 · 확률적 · 패턴적 — 여섯 관점으로 보고, 필요하면 두세 관점을 이어서(예: [확률적+패턴적]) 하나의 추리로 만드세요. 이 여섯 말고도 필요한 관점이 있으면 스스로 끌어와 이름을 붙여 씁니다. 이유 맨 앞에 [관점] 을 붙입니다.
+- '판매점 예측 성적'(과거 순위가 다음 차수 1등을 맞힌 수 · 지난 추천의 적중)을 보고, 우연보다 못하면 고르는 방식을 바꾸세요."""
 
 
 def infer_schema():
@@ -220,7 +236,7 @@ def infer_schema():
     }, "required": ["summary", "games"], "additionalProperties": False}
 
 
-def infer_block(db, games, status):
+def infer_block(db, games, status, watch=None):
     """게임별 살 만한 차수(계산) · 판매 중 차수 1등 시·도 분포 → 제미나이 추리 (실패하면 계산 + 과거 순위)"""
     eds = status.get("editions") or []
     by_game = {g["game"]: g for g in games}
@@ -252,6 +268,12 @@ def infer_block(db, games, status):
             lines.append(f"  {e['edition']}차: 출고 {e.get('ship_rate')}% · 1등 남음 {e.get('rnk1_left')}/{e.get('rnk1_total')} · "
                          f"한 장당 1등 1/{e.get('p1_now') or '?'} (처음 1/{e.get('p1_start') or '?'}) · 이번 차수 1등 {d['won']}곳 {d['sido'] or '-'}")
         lines.append(f"  과거 1등 판매점: {', '.join(top) or '-'}")
+        ck = (by_game.get(lt) or {}).get("check") or {}
+        if ck.get("editions"):
+            lines.append(f"  판매점 예측 성적(되짚기 {ck['editions']}차수): 1등 {ck['firsts']}곳 중 과거 순위 상위 10곳이 {ck['top10']}곳 · 상위 50곳이 {ck['top50']}곳 맞힘")
+        w = [x for x in watch or [] if x["game"] == code]
+        if w:
+            lines.append(f"  지난 추천 판매점 적중: " + " · ".join(f"{x['edition']}차 {x['hits']}/{len(x['codes'])}곳" for x in w[-5:]))
     data, model, err = None, None, None
     off = os.environ.get("SPEETTO_AI") == "0"   # 요일 나눠 돌리기 — 스피또 추리 날(목)이 아니면 제미나이를 부르지 않고 지난 추리를 이어 씀
     if off:
@@ -326,13 +348,53 @@ def keep_last_ai(db, inf, st):
     return inf
 
 
+WATCH_MAX = 30
+
+
+def update_watch(db, old, games, inf):
+    """지난 추천 (게임 · 차수 · 판매점 코드) 목록에 이번 추천을 더하고, 각 차수 1등 목록과 맞춰 적중 수를 다시 센다"""
+    code_of = {}
+    for g in games:
+        for s in g.get("stores", []):
+            code_of[(GAME_CODE[g["game"]], s["name"])] = s["store_code"]
+    w = {(x["game"], x["edition"]): x for x in old or []}
+    for g in (inf or {}).get("games") or []:
+        codes = [code_of.get((g["game"], x["name"])) for x in g.get("picks") or []]
+        codes = sorted({c for c in codes if c})
+        if g.get("pick_edition") and codes:
+            k = (g["game"], g["pick_edition"])
+            w[k] = {"game": g["game"], "edition": g["pick_edition"], "codes": sorted(set((w.get(k) or {}).get("codes", [])) | set(codes)), "hits": 0}
+    lt_of = {v: k for k, v in GAME_CODE.items()}
+    out = list(w.values())[-WATCH_MAX:]
+    for x in out:
+        try:
+            won = {r["dhlottery_code"] for r in db.get("winning_history", {"select": "dhlottery_code", "lottery_type": f"eq.{lt_of[x['game']]}",
+                                                                           "round": f"eq.{x['edition']}", "prize_tier": "eq.first"})}
+        except Exception:
+            won = set()
+        x["hits"] = len(won & set(x["codes"]))
+    return out
+
+
+def last_watch(db):
+    try:
+        rows = db.get("research_results", {"select": "watch:payload->watch", "research_type": f"eq.{RESULT_TYPE}",
+                                           "order": "target_round.desc", "limit": "1"})
+        return (rows[0].get("watch") if rows else None) or []
+    except Exception:
+        return []
+
+
 def run(db, dry=False):
     now = datetime.now(timezone.utc)
     p = {"version": VERSION, "generated_at": now.isoformat(), "games": [game_block(db, lt, label) for lt, label in GAMES],
          "status": status_block(db)}
     st = p["status"]
     try:
-        p["infer"] = keep_last_ai(db, infer_block(db, p["games"], st), st)
+        old_w = last_watch(db)
+        p["infer"] = keep_last_ai(db, infer_block(db, p["games"], st, old_w), st)
+        p["watch"] = update_watch(db, old_w, p["games"], p["infer"])
+        print(f"추천 판매점 지켜보기 {len(p['watch'])}건 · 적중 {sum(x['hits'] for x in p['watch'])}곳")
         inf = p["infer"]
         print(f"당첨점 추리 ({inf['source']}{' · AI 실패: ' + inf['ai_error'] if inf['ai_error'] and inf['source'] == 'rule' else ''})")
         for g in inf["games"]:

@@ -145,11 +145,15 @@ class SpeettoGame {
   final double? sameRatio;
   final String? note;
   final List<SpeettoStore> stores;
-  const SpeettoGame(this.game, this.label, this.status, this.latestEdition, this.sameRatio, this.note, this.stores);
+
+  /// 판매점 예측 되짚기 — editions · firsts · top10 · top50 (서버 store_check)
+  final Map<String, int> check;
+  const SpeettoGame(this.game, this.label, this.status, this.latestEdition, this.sameRatio, this.note, this.stores, {this.check = const {}});
   factory SpeettoGame.fromJson(Map<String, dynamic> j) => SpeettoGame(
         '${j['game'] ?? ''}', '${j['label'] ?? ''}', '${j['status'] ?? ''}', (j['latest_edition'] as num?)?.toInt(),
         (j['same_ratio'] as num?)?.toDouble(), j['note'] as String?,
         [for (final s in (j['stores'] as List? ?? const [])) SpeettoStore.fromJson(Map<String, dynamic>.from(s as Map))],
+        check: {for (final e in (j['check'] is Map ? Map<String, dynamic>.from(j['check'] as Map) : const <String, dynamic>{}).entries) e.key: (e.value as num).toInt()},
       );
   bool get ok => status == 'ok';
 }
@@ -203,7 +207,11 @@ class SpeettoBriefing {
   final String? statusDate, statusNote;
   /// 당첨점 추리 (서버 infer — 관리자 저장본에만 있음)
   final Map<String, dynamic>? infer;
-  const SpeettoBriefing(this.games, {this.disclaimer = '', this.editions = const [], this.statusDate, this.statusNote, this.infer});
+
+  /// 지난 추천 판매점 지켜보기 — {game, edition, codes, hits}
+  final List<Map<String, dynamic>> watch;
+  const SpeettoBriefing(this.games, {this.disclaimer = '', this.editions = const [], this.statusDate, this.statusNote, this.infer,
+      this.watch = const []});
   factory SpeettoBriefing.fromPayload(Map<String, dynamic> p) {
     final st = p['status'] is Map ? Map<String, dynamic>.from(p['status']) : const <String, dynamic>{};
     return SpeettoBriefing(
@@ -212,6 +220,7 @@ class SpeettoBriefing {
       editions: [for (final e in (st['editions'] as List? ?? const [])) SpeettoEdition.fromJson(Map<String, dynamic>.from(e as Map))],
       statusDate: st['snap_date'] as String?, statusNote: st['note'] as String?,
       infer: p['infer'] is Map ? Map<String, dynamic>.from(p['infer'] as Map) : null,
+      watch: [for (final w in (p['watch'] as List? ?? const [])) Map<String, dynamic>.from(w as Map)],
     );
   }
 
@@ -663,7 +672,7 @@ class _SpeettoInferCardState extends State<SpeettoInferCard> {
                 const SizedBox(height: 4),
                 Text('${inf['summary']}', style: const TextStyle(fontSize: 11.5, height: 1.4)),
               ],
-              for (final g in games) _game(g, snap.data!.editions),
+              for (final g in games) _game(g, snap.data!.editions, snap.data!),
               const SizedBox(height: 4),
               Text('살 차수는 계산(남은 1등 ÷ 안 팔린 장수)입니다. 판매점 · 지역은 가설 기반이며 한 장의 확률을 바꾸지 않습니다. 매일 17시 새 당첨을 반영해 고칩니다.',
                   style: TextStyle(fontSize: 10, color: Colors.grey.shade600, height: 1.4)),
@@ -672,7 +681,10 @@ class _SpeettoInferCardState extends State<SpeettoInferCard> {
         },
       );
 
-  Widget _game(Map<String, dynamic> g, List<SpeettoEdition> eds) {
+  Widget _game(Map<String, dynamic> g, List<SpeettoEdition> eds, SpeettoBriefing br) {
+    final lt = 'speedlotto_${'${g['game']}'.replaceFirst('SP', '')}';
+    final ck = br.games.where((x) => x.game == lt).firstOrNull?.check ?? const <String, int>{};
+    final wt = br.watch.where((w) => w['game'] == g['game']).toList();
     final k = '${g['game']}'.replaceFirst('SP', '');
     final t = kSpeettoGameLooks[k] ?? kSpeettoGameLooks['500']!;
     final b = g['best'] is Map ? Map<String, dynamic>.from(g['best'] as Map) : null;
@@ -710,6 +722,13 @@ class _SpeettoInferCardState extends State<SpeettoInferCard> {
             padding: const EdgeInsets.only(top: 3),
             child: Text('🎯 ${x['name']} — ${x['why']}', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: t.fg, height: 1.35)),
           ),
+        // 판매점 예측 성적 — 우연과 나란히 보고 제미나이가 다음 추리를 고친다
+        if ((ck['editions'] ?? 0) > 0)
+          Text('📊 판매점 예측 되짚기 ${ck['editions']}회차: 1등 ${ck['firsts']}곳 중 과거 순위 상위 10곳이 ${ck['top10']}곳 · 상위 50곳이 ${ck['top50']}곳',
+              key: ValueKey('speetto_check_$k'), style: TextStyle(fontSize: 10.5, color: t.sub)),
+        if (wt.isNotEmpty)
+          Text('📊 지난 추천 판매점 적중: ${wt.reversed.take(4).map((w) => '${w['edition']}회 ${w['hits']}/${(w['codes'] as List? ?? const []).length}곳').join(' · ')}',
+              key: ValueKey('speetto_watch_$k'), style: TextStyle(fontSize: 10.5, color: t.sub)),
       ]),
     );
   }

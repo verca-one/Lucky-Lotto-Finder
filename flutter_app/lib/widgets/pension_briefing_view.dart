@@ -80,7 +80,9 @@ class _PensionBriefingViewState extends State<PensionBriefingView> {
                   ? '연금 브리핑 저장본이 아직 없습니다 — 서버가 매일 17시(가설 공장 뒤)에 만듭니다.'
                   : '연금복권 추천을 준비하고 있습니다.')
             else ...[
-              // 추천번호(엔진 · 가설 트랙)를 연금 연구 맨 위에 모은다
+              // 살 곳 · 살 것 (구매 가이드) 맨 위 — 용지는 번호가 찍혀 진열돼 있어 '판매점 + 조 + 끝자리'만 고른다
+              if (b.buy != null) ...[_buy(b.buy!), const SizedBox(height: 12)],
+              // 추천번호(엔진 · 가설 트랙)
               _engine(b),
               const SizedBox(height: 12),
               _track(b),
@@ -176,6 +178,76 @@ class _PensionBriefingViewState extends State<PensionBriefingView> {
       );
 
   Widget _note(String s) => Text(s, style: TextStyle(fontSize: 12, color: Colors.orange.shade900));
+
+  static const _kName = {'group': '조', 'last1': '끝 1자리', 'last2': '끝 2자리', 'stores': '판매점'};
+
+  String _recLine(String label, Map<String, (int, int)> r, Map<String, double> ch) => r.isEmpty
+      ? ''
+      : '$label ${[
+          for (final e in r.entries)
+            '${_kName[e.key] ?? e.key} ${e.value.$2}/${e.value.$1}${ch[e.key] == null ? '' : ' (우연 ${(ch[e.key]! * e.value.$1).toStringAsFixed(1)})'}'
+        ].join(' · ')}';
+
+  /// ④ 구매 가이드 — 어디서 + 몇 조 + 끝자리, 실전 성적과 되짚기를 우연과 나란히
+  Widget _buy(PensionBuy u) {
+    Widget big(String label, String v) => Expanded(
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            decoration: BoxDecoration(color: kPensionColor.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(10)),
+            child: Column(children: [
+              Text(label, style: TextStyle(fontSize: 10.5, color: Colors.grey.shade700, fontWeight: FontWeight.w700)),
+              Text(v, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: kPensionColor)),
+            ]),
+          ),
+        );
+    final bt = u.backtest;
+    final lines = [
+      _recLine('실전', u.record, u.chance),
+      _recLine('제미나이 아이디어 누적', u.recordAi, u.chance),
+      _recLine('빈도 규칙 누적', u.recordRule, u.chance),
+      if ((bt['rounds'] ?? 0) > 0)
+        '빈도 규칙 되짚기 ${bt['rounds']}회: 조 ${bt['group']} (우연 ${((u.chance['group'] ?? 0) * bt['rounds']!).toStringAsFixed(0)}) · '
+            '끝 1자리 ${bt['last1']} (우연 ${((u.chance['last1'] ?? 0) * bt['rounds']!).toStringAsFixed(0)}) · '
+            '끝 2자리 ${bt['last2']} (우연 ${((u.chance['last2'] ?? 0) * bt['rounds']!).toStringAsFixed(0)})',
+    ].where((x) => x.isNotEmpty).toList();
+    return Container(
+      key: const ValueKey('pension_buy'),
+      child: _card('★', '이번 주 살 곳 · 살 것',
+          chip: _chip(u.source == 'gemini' ? '제미나이 아이디어' : '빈도 규칙', u.source == 'gemini' ? const Color(0xFF4527A0) : kPensionColor),
+          u.status != 'ok'
+              ? _note(u.note ?? '준비 중')
+              : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  _small('용지는 번호가 찍혀 진열돼 있습니다 — 아래 판매점에서 조 · 끝자리가 맞는 장을 고르세요. 끝 1자리가 맞으면 7등, 끝 2자리면 6등입니다.'),
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    big('조', u.groups.map((g) => '$g조').join(' · ')),
+                    const SizedBox(width: 6),
+                    big('끝 1자리', '${u.last1 ?? '-'}'),
+                    const SizedBox(width: 6),
+                    big('끝 2자리', u.last2.join(' · ')),
+                  ]),
+                  for (final w in u.why) Padding(padding: const EdgeInsets.only(top: 6), child: _small('💡 $w')),
+                  const SizedBox(height: 8),
+                  const Text('살 곳 (다음 회차 당첨점 예측 상위)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900)),
+                  for (final (i, s) in u.stores.indexed)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text('${i + 1}. ${s.name} · ${s.region}${s.pNext == null ? '' : ' · 추정 ${(s.pNext! * 100).toStringAsFixed(2)}%'}',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                    ),
+                  if (u.ideas.length > 1) ...[
+                    const SizedBox(height: 8),
+                    Text('제미나이의 다른 아이디어', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.grey.shade800)),
+                    for (final x in u.ideas.skip(1))
+                      Padding(padding: const EdgeInsets.only(top: 3),
+                          child: _small('[${x.lens}] ${x.groups.map((g) => '$g조').join('·')} · 끝 ${x.last1} · ${x.last2.join('·')} — ${x.idea}')),
+                  ],
+                  const SizedBox(height: 8),
+                  for (final l in lines) _small('📊 $l'),
+                  _small('연금 1·2등의 약 44%는 인터넷 구매에서 나옵니다. 조 · 끝자리 · 판매점 모두 한 장의 1등 확률(1/5,000,000)을 바꾸지 않는 가설입니다.'),
+                ])),
+    );
+  }
 
   Widget _small(String s) => Text(s, style: TextStyle(fontSize: 10.5, color: Colors.grey.shade700, height: 1.4));
 

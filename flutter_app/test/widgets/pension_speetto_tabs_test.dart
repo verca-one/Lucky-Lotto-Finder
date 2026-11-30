@@ -40,6 +40,29 @@ void main() {
     expect(find.textContaining('제미나이 연금 가설이 아직 없습니다'), findsOneWidget);
   });
 
+  testWidgets('관리자 연금 탭 — 맨 위 살 곳 · 살 것 (제미나이 아이디어 · 조 · 끝자리 · 성적)', (tester) async {
+    final p = Map<String, dynamic>.from(_waiting)
+      ..['buy'] = {
+        'status': 'ok', 'source': 'gemini', 'groups': [4, 5], 'last1': 3, 'last2': ['13', '33'],
+        'why': ['[확률적+패턴적] 최근 4조가 몰림'],
+        'stores': [{'store_code': 'A', 'name': '대박복권방', 'region': '서울 강남구', 'p_next': 0.012}],
+        'ideas': [{'lens': '확률적', 'idea': 'a', 'groups': [4], 'last1': 3, 'last2': ['13']},
+                  {'lens': '행운적', 'idea': '생일 숫자', 'groups': [1], 'last1': 7, 'last2': ['27']}],
+        'record': {'group': [2, 1]}, 'chance': {'group': 0.4, 'last1': 0.1, 'last2': 0.02},
+        'backtest': {'rounds': 150, 'group': 58, 'last1': 14, 'last2': 1},
+      };
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: PensionBriefingView(loader: () async => PensionBriefing.fromPayload(p)))));
+    await tester.pumpAndSettle();
+    expect(find.text('이번 주 살 곳 · 살 것'), findsOneWidget);
+    expect(find.text('4조 · 5조'), findsOneWidget);
+    expect(find.text('13 · 33'), findsOneWidget);
+    expect(find.text('제미나이 아이디어'), findsOneWidget);
+    expect(find.textContaining('1. 대박복권방'), findsOneWidget);
+    expect(find.textContaining('[행운적]'), findsOneWidget);
+    expect(find.textContaining('실전 조 1/2 (우연 0.8)'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('이번 주 살 곳 · 살 것')).dy < tester.getTopLeft(find.text('연금 번호 엔진')).dy, isTrue);
+  });
+
   testWidgets('관리자 연금 탭 — 추천번호(엔진 · 가설 트랙)가 명당보다 위', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: PensionBriefingView(
         loader: () async => PensionBriefing.fromPayload(_waiting)))));
@@ -173,7 +196,10 @@ void main() {
   });
 
   testWidgets('스피또 당첨점 추리 — 게임별 살 회차 · 한 장당 1등 · 이번 회차 1등 시·도 · 제미나이 추리 (자료 없으면 숨김)', (tester) async {
-    final b = SpeettoBriefing.fromPayload({'games': [], 'status': {'editions': [{'game': 'SP1000', 'edition': 112, 'ship_rate': 3.4}]},
+    final b = SpeettoBriefing.fromPayload({'games': [{'game': 'speedlotto_1000', 'label': '스피또1000', 'status': 'ok', 'stores': [],
+        'check': {'editions': 70, 'firsts': 601, 'top10': 8, 'top50': 15}}],
+      'watch': [{'game': 'SP1000', 'edition': 111, 'codes': ['A', 'B'], 'hits': 1}],
+      'status': {'editions': [{'game': 'SP1000', 'edition': 112, 'ship_rate': 3.4}]},
       'infer': {'source': 'gemini', 'summary': '1000은 112회가 가장 좋습니다.', 'games': [
       {'game': 'SP1000', 'label': '스피또1000', 'pick_edition': 112, 'why': '1등이 하나도 안 나갔습니다',
         'best': {'edition': 112, 'p1_now': 4957518, 'p1_start': 4957518, 'rnk1_left': 12, 'rnk1_total': 12, 'ship_rate': 0},
@@ -188,6 +214,8 @@ void main() {
     expect(find.text('출고 3%'), findsOneWidget); // 추천 회차 출고율 크게
     expect(find.textContaining('한 장당 1등 1/496만'), findsOneWidget);
     expect(find.text('🎯 스파 — 과거 1등 6회'), findsOneWidget);
+    expect(find.textContaining('상위 10곳이 8곳'), findsOneWidget);
+    expect(find.textContaining('111회 1/2곳'), findsOneWidget);
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: SpeettoInferCard(key: const ValueKey('n'), loader: () async => null))));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('speetto_infer')), findsNothing);

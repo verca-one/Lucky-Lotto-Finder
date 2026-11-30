@@ -29,6 +29,57 @@ class PensionStore {
       );
 }
 
+/// 제미나이가 창조한 구매 아이디어 (관점 · 생각 · 조 · 끝자리)
+class PensionIdea {
+  final String lens, idea;
+  final List<int> groups;
+  final int last1;
+  final List<String> last2;
+  const PensionIdea({this.lens = '', this.idea = '', this.groups = const [], this.last1 = 0, this.last2 = const []});
+  factory PensionIdea.fromJson(Map<String, dynamic> j) => PensionIdea(
+        lens: '${j['lens'] ?? ''}', idea: '${j['idea'] ?? ''}',
+        groups: [for (final g in (j['groups'] as List? ?? const [])) (g as num).toInt()], last1: _i(j['last1']),
+        last2: [for (final x in (j['last2'] as List? ?? const [])) '$x'],
+      );
+}
+
+/// ④ 구매 가이드 — 어디서(명당 상위 5곳) + 몇 조 + 끝자리 (용지는 번호가 찍혀 진열돼 있다)
+class PensionBuy {
+  final String status; // ok | waiting
+  final String? note, model;
+  final String source; // gemini | rule
+  final List<int> groups;
+  final int? last1;
+  final List<String> last2;
+  final List<String> why;
+  final List<PensionStore> stores;
+  final List<PensionIdea> ideas;
+  final Map<String, (int, int)> record, recordAi, recordRule; // 항목 → (채점 회차, 맞음)
+  final Map<String, double> chance;
+  final Map<String, int> backtest; // rounds · group · last1 · last2
+  const PensionBuy({this.status = 'waiting', this.note, this.model, this.source = 'rule', this.groups = const [], this.last1,
+      this.last2 = const [], this.why = const [], this.stores = const [], this.ideas = const [], this.record = const {},
+      this.recordAi = const {}, this.recordRule = const {}, this.chance = const {}, this.backtest = const {}});
+
+  static Map<String, (int, int)> _rec(dynamic v) => {
+        for (final e in _map(v).entries) e.key: (((e.value as List)[0] as num).toInt(), ((e.value as List)[1] as num).toInt()),
+      };
+
+  factory PensionBuy.fromJson(Map<String, dynamic> j) => PensionBuy(
+        status: '${j['status'] ?? 'waiting'}', note: j['note'] as String?, model: j['model'] as String?,
+        source: '${j['source'] ?? 'rule'}',
+        groups: [for (final g in (j['groups'] as List? ?? const [])) (g as num).toInt()],
+        last1: (j['last1'] as num?)?.toInt(),
+        last2: [for (final x in (j['last2'] as List? ?? const [])) '$x'],
+        why: [for (final x in (j['why'] as List? ?? const [])) '$x'],
+        stores: _maps(j['stores']).map(PensionStore.fromJson).toList(),
+        ideas: _maps(j['ideas']).map(PensionIdea.fromJson).toList(),
+        record: _rec(j['record']), recordAi: _rec(j['record_ai']), recordRule: _rec(j['record_rule']),
+        chance: {for (final e in _map(j['chance']).entries) e.key: (e.value as num).toDouble()},
+        backtest: {for (final e in _map(j['backtest']).entries) e.key: (e.value as num).toInt()},
+      );
+}
+
 class PensionHyp {
   final String statement, status;
   final double? z, m;
@@ -59,12 +110,15 @@ class PensionBriefing {
 
   /// 추첨일(목) 아침 8시 최종 점검본이면 true (그 전은 초안)
   final bool isFinal;
+
+  /// ④ 구매 가이드 (관리자 저장본에만)
+  final PensionBuy? buy;
   const PensionBriefing({
     required this.targetRound, this.latestRound = 0, this.numbersEntered = 0, this.drawDate = '',
     this.engineStatus = 'waiting', this.engineNote, this.engineRule, this.engineTickets = const [], this.groupCounts = const {},
     this.stores = const [], this.storeRule, this.eventsPerRound,
     this.trackStatus = 'waiting', this.trackNote, this.trackTickets = const [], this.trackHyps = const [], this.trackTotal = 0,
-    this.disclaimer = '', this.isFinal = false,
+    this.disclaimer = '', this.isFinal = false, this.buy,
   });
 
   /// 관리자 저장본 (research_results.payload)
@@ -85,6 +139,7 @@ class PensionBriefing {
       ],
       trackTotal: _i(t['hypotheses_total']),
       isFinal: p['final'] == true,
+      buy: p['buy'] is Map ? PensionBuy.fromJson(_map(p['buy'])) : null,
     );
   }
 

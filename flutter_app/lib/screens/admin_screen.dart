@@ -10,7 +10,7 @@ import 'admin_pension_round_screen.dart';
 import 'admin_pension_numbers_input_screen.dart';
 import 'admin_pension_store_screen.dart';
 import 'admin_coupon_screen.dart';
-import 'admin_briefing_hit_check_screen.dart';
+import '../widgets/last_round_prize_line.dart';
 import 'admin_store_photos_screen.dart';
 import '../widgets/store_photo_widgets.dart' show StorePhotoStatsLine;
 import 'admin_report_screen.dart';
@@ -81,22 +81,7 @@ class _AdminScreenState extends State<AdminScreen> {
               );
             }),
             const SizedBox(height: 8),
-            // ── 브리핑 추천 당첨확인 (회차별 추천번호 · 제미나이 가설 번호 당첨 여부) ──
-            Card(
-              key: const ValueKey('menu_briefing_hit_check'),
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: _buildAdminMenuItem(
-                  icon: Icons.fact_check_rounded,
-                  title: '브리핑 추천 당첨확인',
-                  subtitle: '회차별 브리핑 추천번호(① 공식 · ② 비인기 · ③ 구매예측) · 제미나이 가설 추천번호 당첨 여부와 당첨내역',
-                  color: const Color(0xFF2E7D32),
-                  onTap: () => Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const AdminBriefingHitCheckScreen())),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
+            // '브리핑 추천 당첨확인' 메뉴는 없앰 (2026-11-30) — 지난 회차 금액은 위 엔진 브리핑 상자에 일요일 23시까지
             // ── 판매점 사진 승인 (사용자가 올린 사진 → 승인한 것만 앱에 표시) ──
             Card(
               key: const ValueKey('menu_store_photos'),
@@ -1238,6 +1223,7 @@ class _BriefingCardState extends State<_BriefingCard> {
             const SizedBox(height: 6),
             // 주요 브리핑: 엔진 추천번호 · 구매예측 번호 · 이번 주 추천 명당
             const MasterBriefingCompact(),
+            const LastRoundPrizeLine(),
             const SizedBox(height: 8),
             if (_loading)
               const Text('연구 결과 읽는 중...',

@@ -8,6 +8,7 @@
   ③ 연금 가설 트랙: AI 전략기획부(제미나이)의 연금 가설(spec.level = pension) 중 이번 회차 조건이 참이고
      최근 최대 200회에서 방향이 맞은 것만 힘을 받아, 그 방향(합·홀수·높은 숫자·반복·첫자리·끝자리·조)의 번호 5장
      — 검증 전 '가설 기반' 예측. 실전 성적(방향 맞힘)이 쌓이면 힘이 커지고 작아진다.
+  ④ 구매 가이드: 용지는 번호가 찍혀 진열돼 있으니 '어디서(명당 상위 5곳) + 조 2개 + 끝 1 · 2자리'만 추천, 회차마다 채점
   목표 회차 = 달력상 다음 추첨 회차 (매주 목요일). 추첨일 18시(KST) 이후에는 그 회차를 다시 계산하지 않는다(고정).
   모든 결과는 추정·가설이며 복권 한 장의 당첨 확률을 바꾸지 않는다 (1등 1/5,000,000).
 읽기: pension_winning_numbers · winning_history · lottery_stores · strategy_* (크롤링 테이블은 읽기만)
@@ -417,6 +418,121 @@ def track_block(db, nums, latest, target, prev_payload):
             "rule": "제미나이 연금 가설 · 이번 회차 조건 참 · 최근 최대 200회 방향 일치 가중 × 실전 성적 배수 — 검증 전 가설 기반"}
 
 
+# ── ④ 구매 가이드 (2026-11-30 사용자 지시) ─────────────────────────────
+#   연금 용지는 번호가 이미 찍혀 진열돼 있다 → '어디서(당첨점 예측 상위 5곳) + 몇 조 + 끝자리'만 골라 산다.
+#   조 · 끝자리 = 최근 최대 200회 빈도(+1 평활) + 제미나이 연금 가설(p_group · p_last)의 방향 — 가설 기반, 우연과 나란히 채점.
+#   끝 1자리 맞으면 7등 · 끝 2자리 맞으면 6등. 2등은 조와 무관(6자리 일치), 1등만 조까지 맞아야 한다.
+BUY_STORES = 5
+BUY_GROUPS = 2
+HYP_K = 0.2          # 가설 방향 한 단위가 빈도 점수(log)에 주는 힘
+CHANCE = {"group": BUY_GROUPS / 5, "last1": 0.1, "last2": 0.02}   # 끝 2자리는 후보 2개
+BT_ROUNDS = 150      # 빈도 규칙 되짚기 구간 (가설 없이 — 과거 회차의 가설 상태는 남아 있지 않음)
+
+
+def _hyp_adj(used, outcome, values):
+    """가설 트랙에서 힘을 받은 가설 중 outcome 에 대한 것 → 값마다 방향 점수"""
+    adj = {v: 0.0 for v in values}
+    why = []
+    for u in used or []:
+        if u.get("outcome") != outcome:
+            continue
+        d = 1 if u.get("expect") == "higher" else -1
+        for v in values:
+            adj[v] += float(u.get("w_eff") or 0) * float(np.sign(v - u["median"])) * d
+        why.append(str(u.get("statement", "")).replace("[연금] ", ""))
+    return adj, why
+
+
+def buy_picks(use, used=None):
+    """use: 과거 당첨번호 목록 (순수 함수 — 되짚기 · selfcheck 대상) → 조 2개 · 끝 1자리 · 끝 2자리 후보 2개"""
+    gc = Counter(x["group"] for x in use)
+    l1 = Counter(int(x["number"][-1]) for x in use)
+    l10 = Counter(int(x["number"][-2]) for x in use)
+    ga, gwhy = _hyp_adj(used, "p_group", range(1, 6))
+    la, lwhy = _hyp_adj(used, "p_last", range(10))
+    gs = {g: math.log(gc.get(g, 0) + 1) + HYP_K * ga[g] for g in range(1, 6)}
+    ls = {d: math.log(l1.get(d, 0) + 1) + HYP_K * la[d] for d in range(10)}
+    groups = sorted(gs, key=lambda g: (-gs[g], g))[:BUY_GROUPS]
+    last = max(range(10), key=lambda d: (ls[d], -d))
+    tens = sorted(range(10), key=lambda d: (-l10.get(d, 0), d))[:2]
+    return {"groups": groups, "last1": last, "last2": [f"{t}{last}" for t in tens], "why": gwhy + [w for w in lwhy if w not in gwhy]}
+
+
+def buy_hits(pk, win):
+    return {"group": win["group"] in pk["groups"], "last1": int(win["number"][-1]) == pk["last1"],
+            "last2": win["number"][-2:] in pk["last2"]}
+
+
+def _score(rec, key, hits):
+    for k, v in hits.items():
+        n, m = rec.get(k, [0, 0])
+        rec[k] = [n + 1, m + int(v)]
+
+
+def load_ideas(db, target):
+    """제미나이가 창조한 구매 아이디어 (AI 전략기획부 연금 몫 · 월요일) — 이번 연금 회차 것만"""
+    try:
+        rows = db.get("strategy_runs", {"select": "stats", "kind": "eq.ai_pension", "status": "eq.success",
+                                        "order": "created_at.desc", "limit": "5"})
+    except Exception:
+        return [], None
+    for r in rows:
+        st = r.get("stats") or {}
+        if st.get("buy_target") == target and st.get("buy_ideas"):
+            return st["buy_ideas"], st.get("model")
+    return [], None
+
+
+def buy_block(nums, stores, track, latest, prev_payload, latest_winners, ideas=None, model=None):
+    have = sorted(r for r in nums if r <= latest)
+    st = (stores or {}).get("stores", [])[:BUY_STORES]
+    out = {"stores": [{k: x.get(k) for k in ("store_code", "name", "region", "address", "first", "second", "last_round", "p_next")} for x in st],
+           "stores_chance": round(sum(x.get("p_next") or 0 for x in st), 6),
+           "chance": CHANCE, "online_note": "연금 1·2등의 약 44%는 인터넷 구매에서 나옵니다 (판매점 순위에서는 뺌)"}
+    # 직전 회차 채점 → 실전 성적 (회차마다 한 번)
+    pb = (prev_payload or {}).get("buy") or {}
+    rec = {k: list(v) for k, v in (pb.get("record") or {}).items()}
+    scored = None
+    rec_rule = {k: list(v) for k, v in (pb.get("record_rule") or {}).items()}
+    rec_ai = {k: list(v) for k, v in (pb.get("record_ai") or {}).items()}
+    ideas_scored = []
+    if pb and (prev_payload or {}).get("target_round") == latest and latest in nums and not pb.get("scored"):
+        win = nums[latest]
+        h = buy_hits(pb, win) if pb.get("groups") else {}
+        h["stores"] = bool({x["store_code"] for x in pb.get("stores", [])} & set(latest_winners))
+        _score(rec, "main", h)
+        scored = h
+        if (pb.get("rule_picks") or {}).get("groups"):
+            _score(rec_rule, "rule", buy_hits(pb["rule_picks"], win))
+        for i in pb.get("ideas") or []:
+            ih = buy_hits(i, win)
+            _score(rec_ai, "ai", ih)
+            ideas_scored.append({"lens": i.get("lens"), "idea": i.get("idea"), "hits": ih})
+    out.update(record=rec, record_rule=rec_rule, record_ai=rec_ai, scored_previous=scored, ideas_scored=ideas_scored)
+    if len(have) < ENGINE_MIN:
+        return dict(out, status="waiting", note=f"당첨번호 {len(have)}회 — {ENGINE_MIN}회부터 조 · 끝자리 추천")
+    use = [nums[r] for r in have[-WINDOW:]]
+    pk = buy_picks(use, (track or {}).get("used"))
+    ideas = ideas or []
+    main = dict(pk, source="rule")
+    if ideas:   # 제미나이가 창조한 첫 아이디어가 주력 (판매점은 아이디어가 고른 곳을 앞에)
+        i0 = ideas[0]
+        main = {"groups": i0["groups"], "last1": i0["last1"], "last2": i0["last2"], "why": [f"[{i0.get('lens')}] {i0.get('idea')}"],
+                "source": "gemini"}
+        pick = [x for x in out["stores"] if x["name"] in set(i0.get("stores") or [])]
+        out["stores"] = (pick + [x for x in out["stores"] if x not in pick])[:BUY_STORES]
+    # 되짚기 — 빈도 규칙만 (그 회차 직전까지의 기록)
+    bt = Counter()
+    rs = [r for r in have if r > have[0] + ENGINE_MIN][-BT_ROUNDS:]
+    for r in rs:
+        past = [nums[q] for q in have if q < r][-WINDOW:]
+        for k, v in buy_hits(buy_picks(past), nums[r]).items():
+            bt[k] += int(v)
+    out.update(main, rule_picks=pk, ideas=ideas, model=model if ideas else None, status="ok", backtest={"rounds": len(rs), **{k: bt[k] for k in CHANCE}},
+               rule="조 · 끝자리 = 최근 최대 200회 빈도(+1 평활) + 제미나이 연금 가설 방향 · 판매점 = 연금 명당 상위 5곳 — 가설 기반, 우연과 나란히 채점")
+    return out
+
+
 def public_summary(p):
     """일반 모드 공개 요약 — ① 추천번호(연금 번호 엔진) · ② 연금 판매점 (가설 트랙은 관리자 전용, 연구 원본 · 계수 없음)"""
     eng = p["engine"]
@@ -448,6 +564,8 @@ def run(db, dry=False, now=None, final=False):
         print(f"연금 {target}회 최종본(추첨일 아침 8시) 이미 발행 — 고정")
         return None
     nums = load_numbers(db)
+    winners = [r["dhlottery_code"] for r in db.get("winning_history", {"select": "dhlottery_code", "lottery_type": "eq.pension",
+                                                                        "round": f"eq.{latest}"}) if r.get("dhlottery_code")]
     prev = db.get("research_results", {"select": "target_round,payload", "research_type": f"eq.{RESULT_TYPE}",
                                        "model_version": f"eq.{VERSION}", "target_round": f"eq.{latest}", "limit": "1"})
     prev_payload = prev[0]["payload"] if prev else None
@@ -456,6 +574,11 @@ def run(db, dry=False, now=None, final=False):
          "stores": stores_block(db, latest), "engine": engine_block(nums, latest, target),
          "track": track_block(db, nums, latest, target, prev_payload), "generated_at": now.isoformat(),
          "final": bool(final), "final_at": now.isoformat() if final else None}
+    ideas, imodel = load_ideas(db, target)
+    p["buy"] = buy_block(nums, p["stores"], p["track"], latest, prev_payload, winners, ideas, imodel)
+    bu = p["buy"]
+    print(f"구매 가이드 {bu['status']} · 조 {bu.get('groups')} · 끝 {bu.get('last1')} · 끝 2자리 {bu.get('last2')} · "
+          f"되짚기 {bu.get('backtest')} · 실전 {bu.get('record')}")
     print(f"연금 {target}회 ({td}) · 당첨번호 입력 {p['numbers_entered']}회 · 엔진 {p['engine']['status']} · 가설 트랙 {p['track']['status']}")
     for s in p["stores"].get("stores", []):
         print(f"  명당 {s['name']} ({s['region']}) 1등 {s['first']} · 2등 {s['second']} · 최근 {s['last_round']}회 · 추정 {s['p_next'] * 100:.2f}%")
@@ -471,9 +594,14 @@ def run(db, dry=False, now=None, final=False):
         print("드라이런 — 저장 안 함")
         return p
     db.upsert("research_results", [row], "research_type,model_version,training_end_round,target_round")
-    if prev_payload and p["track"].get("scored_previous") and not prev_payload.get("track", {}).get("scored"):
+    t_sc = bool(prev_payload and p["track"].get("scored_previous") and not prev_payload.get("track", {}).get("scored"))
+    b_sc = bool(prev_payload and p["buy"].get("scored_previous") is not None and not (prev_payload.get("buy") or {}).get("scored"))
+    if t_sc or b_sc:
         pp = dict(prev_payload)
-        pp["track"] = dict(pp.get("track") or {}, scored=True)
+        if t_sc:
+            pp["track"] = dict(pp.get("track") or {}, scored=True)
+        if b_sc:
+            pp["buy"] = dict(pp.get("buy") or {}, scored=True)
         db.patch("research_results", {"research_type": f"eq.{RESULT_TYPE}", "model_version": f"eq.{VERSION}",
                                       "target_round": f"eq.{latest}"}, {"payload": pp})
     try:
@@ -483,11 +611,35 @@ def run(db, dry=False, now=None, final=False):
     return p
 
 
+def selfcheck():
+    use = [{"group": 3, "number": "123457"}, {"group": 3, "number": "000017"}, {"group": 1, "number": "555557"}]
+    pk = buy_picks(use)
+    assert pk["groups"] == [3, 1] and pk["last1"] == 7 and pk["last2"] == ["57", "17"], pk
+    hyp = [{"outcome": "p_last", "expect": "lower", "w_eff": 30.0, "median": 4.5, "statement": "[연금] x"}]
+    assert buy_picks(use, hyp)["last1"] < 5                       # 가설 방향(낮다)이 빈도를 이김
+    assert buy_hits(pk, {"group": 1, "number": "999957"}) == {"group": True, "last1": True, "last2": True}
+    assert buy_hits(pk, {"group": 5, "number": "999950"}) == {"group": False, "last1": False, "last2": False}
+    nums = {r: {"round": r, "group": 1 + r % 5, "number": f"{r:06d}"} for r in range(1, 61)}
+    prev = {"target_round": 60, "buy": {"groups": [1, 2], "last1": 0, "last2": ["60"], "stores": [{"store_code": "A"}]}}
+    b = buy_block(nums, {"stores": []}, {}, 60, prev, ["A"])
+    assert b["status"] == "ok" and b["scored_previous"] == {"group": True, "last1": True, "last2": True, "stores": True}, b
+    assert b["record"] == {"group": [1, 1], "last1": [1, 1], "last2": [1, 1], "stores": [1, 1]} and b["source"] == "rule"
+    idea = {"lens": "패턴적", "idea": "y", "groups": [5], "last1": 1, "last2": ["01"], "stores": []}
+    b2 = buy_block(nums, {"stores": [{"store_code": "S", "name": "N"}]}, {}, 60, dict(prev, buy=dict(prev["buy"], ideas=[idea])), [], [idea], "g")
+    assert b2["source"] == "gemini" and b2["groups"] == [5] and b2["rule_picks"]["groups"]
+    assert b2["record_ai"]["group"] == [1, 0] and b2["ideas_scored"][0]["hits"]["last1"] is False
+    assert buy_block(nums, {"stores": []}, {}, 60, dict(prev, buy=dict(prev["buy"], scored=True)), [])["record"] == {}
+    print("selfcheck ok")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--selfcheck", action="store_true")
     ap.add_argument("--final", action="store_true", help="추첨일(목) 아침 8시 최종 점검 · 최종본 발행")
     a = ap.parse_args()
+    if a.selfcheck:
+        return selfcheck()
     url, key = os.environ.get("SUPABASE_URL"), os.environ.get("SUPABASE_KEY")
     if not url or not key:
         sys.exit("SUPABASE_URL / SUPABASE_KEY 환경변수가 필요합니다")
