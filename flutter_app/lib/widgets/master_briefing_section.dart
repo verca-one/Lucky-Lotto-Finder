@@ -7,6 +7,7 @@ import '../screens/nearby_engine_stores_screen.dart';
 import '../services/research/agent_research_repository.dart' show agentModelLabel;
 import '../services/research/agent_verdicts.dart';
 import '../services/research/final_recommendation_engine.dart';
+import '../services/research/agent7183.dart';
 import '../services/research/master_briefing_service.dart';
 import '../services/research/number_popularity.dart';
 import '../services/research/recommend_release.dart';
@@ -130,12 +131,9 @@ class _MasterBriefingSectionState extends State<MasterBriefingSection> {
             ],
           ),
           const SizedBox(height: 12),
-          BriefingSection(
+          // 참고 번호(① · ③)는 기본 접힘 — 화면에는 살 번호 10세트(만원)만 (2026-12-01 사용자 지적)
+          FoldedRefSection(
             key: const ValueKey('ref_buy_section'),
-            title: '참고 번호 — 사지 않음 (채점만)',
-            subtitle: '① 공식 5세트 · ③ 구매예측 5세트 — 계속 등록 · 채점해서 실력이 쌓이는지 봅니다',
-            icon: Icons.visibility_outlined,
-            color: Colors.blueGrey,
             children: [
               _engineCard(b, footer: BriefingDeskMemo(area: 'official', target: b.targetRound)),
               const SizedBox(height: 10),
@@ -448,10 +446,8 @@ class MasterBriefingCompact extends StatelessWidget {
         if (b.deniedMessage != null) {
           return Text('주요 브리핑: ${b.deniedMessage}', style: const TextStyle(fontSize: 12, color: Color(0xFF888888)));
         }
-        // ① 과 같은 공식 최종 예측 1세트
-        final eng = b.official?.hasSets == true ? b.official!.rec!.sets.first : null;
+        // 사는 번호만 (2026-12-01): ④ 제미나이(7183 등록본) · ② 비인기 — 각 첫 세트
         final open = b.numbersReleased;
-        final pur = open && b.purchase?.validated == true ? b.purchase!.recommendations.first.numbers : null;
         final pop = open && b.popularity?.picks.isNotEmpty == true ? b.popularity!.picks.first.set : null;
         Widget line(String label, List<int>? nums, Color c) => Padding(
               padding: const EdgeInsets.only(bottom: 4),
@@ -465,9 +461,19 @@ class MasterBriefingCompact extends StatelessWidget {
           Text('마스터, ${b.targetRound}회 주요 브리핑입니다.',
               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF333333))),
           const SizedBox(height: 6),
-          line('엔진 번호', eng, const Color(0xFF1565C0)),
-          if (pop != null) line('비인기', pop, kPopularityColor),
-          if (pur != null) line('구매예측', pur, const Color(0xFF00897B)),
+          FutureBuilder<Agent7183?>(
+            future: open ? Agent7183.load(b.targetRound).catchError((_) => null) : Future.value(null),
+            builder: (context, a) {
+              final s = a.data?.sets ?? const <List<int>>[];
+              return line('제미나이', s.isEmpty ? null : s.first, const Color(0xFF4527A0));
+            },
+          ),
+          line('비인기', pop, kPopularityColor),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text('살 번호: 제미나이 5세트 + 비인기 5세트 = 10세트 (만원)',
+                style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Colors.grey.shade700)),
+          ),
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const SizedBox(width: 62, child: Text('추천 명당', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFFE65100)))),
             Expanded(child: Text(
@@ -851,6 +857,48 @@ class LedgerSetsCard extends StatelessWidget {
   }
 }
 
+
+/// 참고 번호(사지 않음 · 채점만) — 기본 접힘, 눌러야 펼쳐짐
+class FoldedRefSection extends StatefulWidget {
+  final List<Widget> children;
+  const FoldedRefSection({super.key, required this.children});
+  @override
+  State<FoldedRefSection> createState() => _FoldedRefSectionState();
+}
+
+class _FoldedRefSectionState extends State<FoldedRefSection> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+        decoration: BoxDecoration(
+          color: Colors.blueGrey.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.blueGrey.withValues(alpha: 0.35)),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          InkWell(
+            key: const ValueKey('ref_buy_toggle'),
+            onTap: () => setState(() => _open = !_open),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(children: [
+                const Icon(Icons.visibility_outlined, size: 18, color: Colors.blueGrey),
+                const SizedBox(width: 6),
+                const Expanded(
+                  child: Text('참고 번호 — 사지 않음 (① 공식 · ③ 구매예측, 채점만)',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.blueGrey)),
+                ),
+                Icon(_open ? Icons.expand_less : Icons.expand_more, color: Colors.blueGrey),
+              ]),
+            ),
+          ),
+          if (_open) ...[...widget.children, const SizedBox(height: 8)],
+        ]),
+      );
+}
 
 /// 브리핑 구역 묶음 — '구매할 번호' · '참고' 를 한눈에 구분
 class BriefingSection extends StatelessWidget {
