@@ -98,7 +98,7 @@ class _MasterBriefingSectionState extends State<MasterBriefingSection> {
               onPressed: _reload,
             ),
           ]),
-          Text('추첨 후 회차 검증은 아래 구매할 번호(①~③)와 추천 명당(④)만 같은 번호로 채점합니다.',
+          Text('살 번호는 ④ 제미나이 5세트 + ② 비인기 5세트 = 10세트(만원)입니다. 추첨 후 회차 검증은 ①~④ 20세트 모두 채점합니다.',
               style: TextStyle(fontSize: 10.5, color: Colors.grey.shade600)),
           const SizedBox(height: 6),
           // 제미나이 이번 주 진척도 (월~금 나눠 돌리기) — 제미나이 추천번호 위
@@ -108,16 +108,15 @@ class _MasterBriefingSectionState extends State<MasterBriefingSection> {
           Agent7183Card(key: ValueKey('a7183_${b.targetRound}'), target: b.targetRound, released: open,
               footer: BriefingDeskMemo(area: 'hypothesis', target: b.targetRound)),
           const SizedBox(height: 12),
+          // 살 번호 10세트(만원) = 위 ④ 제미나이 5 + ② 비인기 5 — 2026-11-30 사용자 결정. ① · ③ 은 아래 '참고'(채점은 계속)
           BriefingSection(
             key: const ValueKey('buy_section'),
-            title: '구매할 번호 — ${b.targetRound}회',
-            subtitle: '① 공식 5세트 + ② 비인기 5세트 + ③ 구매예측 5세트 = 15세트',
+            title: '구매할 번호 — ${b.targetRound}회 · 10세트 (만원)',
+            subtitle: '위 ④ 제미나이 5세트 + ② 비인기 5세트 = 10세트',
             icon: Icons.shopping_cart_rounded,
             color: const Color(0xFFD84315),
             children: [
               WeeklyCheckCard(key: ValueKey('weekly_${b.targetRound}'), target: b.targetRound),
-              _engineCard(b, footer: BriefingDeskMemo(area: 'official', target: b.targetRound)),
-              const SizedBox(height: 10),
               if (!open)
                 _areaPlaceholder('2', '${b.targetRound}회 비인기 추천조합', kPopularityColor, wait)
               else if (b.popularity == null)
@@ -125,14 +124,25 @@ class _MasterBriefingSectionState extends State<MasterBriefingSection> {
               else
                 PopularityPicksCard(no: '2', target: b.targetRound, pop: b.popularity!,
                     footer: BriefingDeskMemo(area: 'popularity', target: b.targetRound)),
+              const SizedBox(height: 8),
+              Text('모든 조합의 1등 확률은 같습니다(1/8,145,060). 10세트 중 하나라도 5등 이상일 확률 약 21%.',
+                  style: TextStyle(fontSize: 10.5, color: Colors.grey.shade700)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          BriefingSection(
+            key: const ValueKey('ref_buy_section'),
+            title: '참고 번호 — 사지 않음 (채점만)',
+            subtitle: '① 공식 5세트 · ③ 구매예측 5세트 — 계속 등록 · 채점해서 실력이 쌓이는지 봅니다',
+            icon: Icons.visibility_outlined,
+            color: Colors.blueGrey,
+            children: [
+              _engineCard(b, footer: BriefingDeskMemo(area: 'official', target: b.targetRound)),
               const SizedBox(height: 10),
               if (!open)
                 _areaPlaceholder('3', '${b.targetRound}회 구매예측 번호', const Color(0xFF00897B), wait)
               else
                 _purchaseCard(b, '3', footer: BriefingDeskMemo(area: 'purchase', target: b.targetRound)),
-              const SizedBox(height: 8),
-              Text('모든 조합의 1등 확률은 같습니다(1/8,145,060). 15세트 중 하나라도 5등 이상일 확률 약 30%.',
-                  style: TextStyle(fontSize: 10.5, color: Colors.grey.shade700)),
             ],
           ),
           const SizedBox(height: 12),
