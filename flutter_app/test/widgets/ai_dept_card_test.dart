@@ -154,7 +154,7 @@ void main() {
         {'kind': 'ai_pension', 'status': 'success', 'created_at': '2026-11-18T08:10:00Z'}, // 지난주 — 이번 주엔 안 돎
       ],
     );
-    expect(s.weekStates(wed), [AiDayState.done, AiDayState.failed, AiDayState.missed, AiDayState.wait, AiDayState.wait]);
+    expect(s.weekStates(wed), [AiDayState.missed, AiDayState.done, AiDayState.failed, AiDayState.wait, AiDayState.wait]); // 월 연금 · 화 7183 · 복기 · 수 전략기획부
     expect(s.weekDone(wed), 1);
   });
 

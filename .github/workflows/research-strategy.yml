@@ -41,7 +41,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install requests numpy scipy anthropic google-genai
-      # 제미나이 요일 나눠 돌리기 — 월 7183 · 복기 / 화 전략기획부 / 수 연금 / 목 스피또 / 금 실패한 것만. 새로고침(수동)은 이번 주 실패 · 빠진 것만
+      # 제미나이 요일 나눠 돌리기 — 월 연금 / 화 7183 · 복기 / 수 전략기획부 / 목 스피또 / 금 실패한 것만. 새로고침(수동)은 이번 주 실패 · 빠진 것만
       - name: 오늘 돌릴 제미나이 몫
         id: plan
         continue-on-error: true   # 못 정하면 제미나이 단계만 쉬고 나머지(가설 공장 · 연금 · 스피또 계산)는 그대로

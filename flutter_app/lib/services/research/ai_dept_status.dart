@@ -74,9 +74,9 @@ class AiRequest {
 /// 제미나이 요일 나눠 돌리기 — 서버 research_ai_week.py PLAN 과 같은 표 (바꾸면 같이 바꿀 것)
 ///   (요일 글자, 이름, 몫) · 금요일은 예비(이번 주 실패한 것만 다시)
 const kAiWeekPlan = <(String, String, List<String>)>[
-  ('월', '7183 · 복기', ['a7183', 'review']),
-  ('화', '전략기획부', ['direction']),
-  ('수', '연금 추리', ['pension']),
+  ('월', '연금 추리', ['pension']),
+  ('화', '7183 · 복기', ['a7183', 'review']),
+  ('수', '전략기획부', ['direction']),
   ('목', '스피또 추리', ['speetto']),
   ('금', '수동 재시도', []),
 ];
@@ -113,8 +113,8 @@ class AiDeptStatus {
           if (parts.every((p) => week[p] == true)) return AiDayState.done;
           if (d.$3.isEmpty) return AiDayState.wait; // 금요일 = 수동 재시도 날 (자동으로 돌지 않음)
           if (parts.any((p) => week[p] == false)) return AiDayState.failed;
-          // 토 추첨 뒤 · 일요일엔 월요일 몫(7183 · 복기)이 새 회차 것으로 바뀌어 비어 보임 → '안 돎'이 아니라 예정
-          if (i == 0 && k.weekday >= 6) return AiDayState.wait;
+          // 토 추첨 뒤 · 일요일엔 7183 · 복기 몫이 새 회차 것으로 바뀌어 비어 보임 → '안 돎'이 아니라 예정
+          if (d.$3.contains('a7183') && k.weekday >= 6) return AiDayState.wait;
           return i < passed ? AiDayState.missed : AiDayState.wait;
         }(),
     ];
