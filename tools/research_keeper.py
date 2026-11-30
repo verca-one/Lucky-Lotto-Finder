@@ -1,23 +1,25 @@
 """
-GitHub 예약 실행 대신 PC 에서 제때 눌러 주기 (2026-12-01 사용자 지시 "니가 알아서 해줘")
+연구 지킴이 (research-keeper.yml) — GitHub 예약 실행이 밀려도 연구 워크플로가 제때 돌게 (2026-12-01 사용자 지시: PC 없이 앱 · GitHub 만으로 자동화)
 
-  GitHub 이 이 저장소의 예약 실행(cron)을 6~9시간씩 늦추거나 건너뛴다 — 11/30 월요일 17:05 연구 전략은 아예 안 돌았고,
-  '10분마다' 요청 확인도 실제로는 6~9시간에 한 번. 그래서 Windows 작업 스케줄러가 이 스크립트를 30분마다 부르고,
-  스크립트는 '이 시각이면 이미 돌았어야 하는데 안 돈' 연구 워크플로만 workflow_dispatch 로 실행시킨다.
-  GitHub cron 은 그대로 둔다(PC 가 꺼져 있을 때의 예비) — 겹쳐 돌아도 각 단계가 이미 된 것은 건너뛴다.
+  GitHub 이 이 저장소의 cron 을 6~9시간씩 늦추거나 건너뛴다 — 11/30 월요일 17:05 연구 전략은 아예 안 돌았고,
+  '10분마다' 요청 확인도 실제로는 6~9시간에 한 번. 그래서 Actions 안에서 지킴이가 10분마다 '이 시각이면 이미 돌았어야
+  하는데 안 돈' 연구 워크플로만 workflow_dispatch 로 실행시킨다. 지킴이는 한 번에 약 5시간 40분 돌고, 끝날 때 다음 지킴이를
+  스스로 띄운다(GITHUB_TOKEN 의 workflow_dispatch 는 새 실행을 만든다). 사슬이 끊기면 3시간마다의 예비 cron 이 다시 잇는다.
+  공개 저장소라 Actions 시간은 무료. GitHub cron 은 그대로 둔다 — 겹쳐 돌아도 각 단계가 이미 된 것은 건너뛴다.
 
   · 연구 워크플로만 다룬다. 크롤링(crawl-*) · 당첨번호 수집(collect-*)은 건드리지 않는다.
-  · GitHub 로그인은 git 에 저장된 로그인 정보(tools/run_workflow.py 와 같은 방식, 화면·파일에 남기지 않음).
+  · 토큰: Actions 에서는 GH_TOKEN(GITHUB_TOKEN), PC 에서는 git 에 저장된 로그인 정보. 화면 · 파일에 남기지 않음.
   · 동행복권 접속 없음 — api.github.com 만 부른다.
 
-사용: python tools/local_kick.py            (작업 스케줄러가 30분마다)
-      python tools/local_kick.py --dry-run  (무엇을 실행할지 보기만)
-      python tools/local_kick.py --selfcheck
+사용: python tools/research_keeper.py --loop 340   (Actions: 340분 동안 10분마다, 끝나면 다음 지킴이 실행)
+      python tools/research_keeper.py --dry-run     (무엇을 실행할지 보기만)
+      python tools/research_keeper.py --selfcheck
 """
 
 import argparse
 import os
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 
 import requests
@@ -26,14 +28,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from run_workflow import REPO, git_token  # noqa: E402
 
 KST = timezone(timedelta(hours=9))
-LOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "local_kick.log")
+TICK = 600          # 10분마다
 
 
 def rules(now):
     """지금(KST) 돌았어야 하는 것 → [(워크플로, 이 시각 이후에 시작된 실행이 있어야 함, 입력)] (순수 함수 — selfcheck 대상)"""
     k = now.astimezone(KST)
     day17 = k.replace(hour=17, minute=0, second=0, microsecond=0)
-    out = [("research-request-poll.yml", k - timedelta(minutes=30), {}),     # 앱 요청 (AI 부서 재시도 · 엔진 바로 시작)
+    out = [("research-request-poll.yml", k - timedelta(minutes=10), {}),     # 앱 요청 (AI 부서 재시도 · 엔진 바로 시작)
            ("research-engine.yml", k - timedelta(hours=2), {})]             # 2시간마다 gate (준비 안 됐으면 바로 끝남)
     # 연구 전략 — 매일 17:05 전체 실행 (17시 전이면 어제 17시 이후에 돌았어야 함)
     full_since = day17 if k >= day17 + timedelta(minutes=5) else day17 - timedelta(days=1)
@@ -73,7 +75,7 @@ def selfcheck():
     p = plan(mon1707, {w: old for w in ("research-request-poll.yml", "research-engine.yml", "research-strategy.yml", "research-7183.yml")})
     assert p["research-strategy.yml"] == {"slot": "full"}, p
     fresh = {w: mon1707 for w in ("research-request-poll.yml", "research-engine.yml", "research-strategy.yml", "research-7183.yml")}
-    assert plan(mon1707 + timedelta(minutes=20), fresh) == {}                         # 다 돌았으면 아무것도 안 함
+    assert plan(mon1707 + timedelta(minutes=5), fresh) == {}                         # 다 돌았으면 아무것도 안 함
     tue0107 = mon1707 + timedelta(hours=8)                                            # 화 01:07 KST = 월요일 창 재시도
     assert plan(tue0107, fresh)["research-strategy.yml"] == {"slot": "retry"}
     tue1000 = mon1707 + timedelta(hours=17)                                           # 화 10:07 — 창 밖, 17시 전 → 어제 17시 이후 돌았으면 됨
@@ -88,15 +90,7 @@ def selfcheck():
     print("selfcheck ok")
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--selfcheck", action="store_true")
-    a = ap.parse_args()
-    if a.selfcheck:
-        return selfcheck()
-    h = {"Authorization": f"Bearer {git_token()}", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
-    api = f"https://api.github.com/repos/{REPO}/actions/workflows"
+def kick(h, api, dry=False):
     now = datetime.now(timezone.utc)
     wanted = {wf for wf, _, _ in rules(now)}
     last = {}
@@ -106,26 +100,39 @@ def main():
         runs = r.json().get("workflow_runs") or []
         if runs:
             last[wf] = datetime.fromisoformat(runs[0]["created_at"].replace("Z", "+00:00"))
-    todo = plan(now, last)
     lines = []
-    for wf, inputs in todo.items():
-        if a.dry_run:
+    for wf, inputs in plan(now, last).items():
+        if dry:
             lines.append(f"(보기만) {wf} {inputs}")
             continue
         r = requests.post(f"{api}/{wf}/dispatches", headers=h, json={"ref": "main", **({"inputs": inputs} if inputs else {})}, timeout=30)
         lines.append(f"{wf} {inputs} → {'실행 요청' if r.status_code == 204 else f'실패 HTTP {r.status_code}'}")
-    stamp = now.astimezone(KST).strftime("%Y-%m-%d %H:%M")
-    msg = f"{stamp} " + (" | ".join(lines) if lines else "모두 제때 돎")
-    print(msg)
-    if not a.dry_run:
-        with open(LOG, "a", encoding="utf-8") as f:
-            f.write(msg + "\n")
-        # 로그는 최근 500줄만
-        with open(LOG, encoding="utf-8") as f:
-            ls = f.readlines()
-        if len(ls) > 500:
-            with open(LOG, "w", encoding="utf-8") as f:
-                f.writelines(ls[-500:])
+    print(f"{now.astimezone(KST):%Y-%m-%d %H:%M} " + (" | ".join(lines) if lines else "모두 제때 돎"), flush=True)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--selfcheck", action="store_true")
+    ap.add_argument("--loop", type=int, default=0, help="이 분(分) 동안 10분마다 확인하고, 끝나면 다음 지킴이(research-keeper.yml)를 띄움")
+    a = ap.parse_args()
+    if a.selfcheck:
+        return selfcheck()
+    tok = os.environ.get("GH_TOKEN") or git_token()
+    h = {"Authorization": f"Bearer {tok}", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
+    api = f"https://api.github.com/repos/{REPO}/actions/workflows"
+    end = time.time() + a.loop * 60
+    while True:
+        try:
+            kick(h, api, a.dry_run)
+        except Exception as e:  # 한 번 실패해도 다음 차례에 다시
+            print(f"확인 실패: {str(e)[:200]}", flush=True)
+        if time.time() + TICK > end:
+            break
+        time.sleep(TICK)
+    if a.loop and not a.dry_run:
+        r = requests.post(f"{api}/research-keeper.yml/dispatches", headers=h, json={"ref": "main"}, timeout=30)
+        print(f"다음 지킴이 {'실행 요청' if r.status_code == 204 else f'실패 HTTP {r.status_code} — 예비 cron 이 다시 이음'}")
 
 
 if __name__ == "__main__":

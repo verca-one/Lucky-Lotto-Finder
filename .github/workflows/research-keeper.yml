@@ -1,0 +1,33 @@
+name: Research Keeper
+
+# 연구 지킴이 — GitHub cron 이 6~9시간 밀리거나 빠져서(11/30 월 17:05 연구 전략 안 돎) Actions 안에서 10분마다
+# '제때 안 돈' 연구 워크플로만 실행 요청한다 (tools/research_keeper.py). 한 번에 약 5시간 40분 돌고 끝날 때 다음 지킴이를 띄운다.
+# 사슬이 끊기면 아래 예비 cron 이 다시 잇는다. 공개 저장소라 Actions 시간 무료. 크롤링 · 수집 워크플로와 무관.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */3 * * *'   # 예비 — 지킴이가 이미 돌고 있으면 대기열에서 하나만 기다린다
+
+concurrency:
+  group: research-keeper
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  keep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests
+      - name: 10분마다 제때 안 돈 연구 실행 요청 · 끝나면 다음 지킴이
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PYTHONUNBUFFERED: '1'
+        run: python tools/research_keeper.py --loop 340
