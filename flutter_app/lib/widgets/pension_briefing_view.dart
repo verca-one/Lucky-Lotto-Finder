@@ -190,6 +190,7 @@ class _PensionBriefingViewState extends State<PensionBriefingView> {
 
   /// ④ 구매 가이드 — 어디서 + 몇 조 + 끝자리, 실전 성적과 되짚기를 우연과 나란히
   Widget _buy(PensionBuy u) {
+    final ai = u.status == 'ok' && u.source == 'gemini'; // 제미나이 추리를 통해서만 (예전 빈도 규칙 저장본도 숨김)
     Widget big(String label, String v) => Expanded(
           child: Container(
             padding: const EdgeInsets.symmetric(vertical: 8),
@@ -213,9 +214,9 @@ class _PensionBriefingViewState extends State<PensionBriefingView> {
     return Container(
       key: const ValueKey('pension_buy'),
       child: _card('★', '이번 주 살 곳 · 살 것',
-          chip: _chip(u.status == 'ok' ? '제미나이 아이디어' : '제미나이 추리 대기', u.status == 'ok' ? const Color(0xFF4527A0) : Colors.grey),
-          u.status != 'ok'
-              ? _note(u.note ?? '준비 중')
+          chip: _chip(ai ? '제미나이 아이디어' : '제미나이 추리 대기', ai ? const Color(0xFF4527A0) : Colors.grey),
+          !ai
+              ? _note(u.status == 'ok' ? '제미나이 추리 대기 — 제미나이가 구매 아이디어를 내야 살 곳 · 살 것이 나옵니다' : (u.note ?? '준비 중'))
               : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   _small('용지는 번호가 찍혀 진열돼 있습니다 — 아래 판매점에서 조 · 끝자리가 맞는 장을 고르세요. 끝 1자리가 맞으면 7등, 끝 2자리면 6등입니다.'),
                   const SizedBox(height: 8),
