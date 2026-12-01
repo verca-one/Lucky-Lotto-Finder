@@ -888,7 +888,7 @@ class _FoldedRefSectionState extends State<FoldedRefSection> {
                 const Icon(Icons.visibility_outlined, size: 18, color: Colors.blueGrey),
                 const SizedBox(width: 6),
                 const Expanded(
-                  child: Text('참고 번호 — 사지 않음 (① 공식 · ③ 구매예측, 채점만)',
+                  child: Text('참고 번호 — 사지 않음 (① 공식 · ③ 구매예측 · ④ 제미나이 5세트에 조합됨)',
                       style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.blueGrey)),
                 ),
                 Icon(_open ? Icons.expand_less : Icons.expand_more, color: Colors.blueGrey),

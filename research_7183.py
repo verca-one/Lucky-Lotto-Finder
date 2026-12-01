@@ -86,6 +86,12 @@ def manual_dream(target, path=None):
         return None
     return d["answer"], d["by"], d.get("model")
 W_TRUST = 1.0                             # 꿈(제미나이)이 믿는다고 고른 법칙의 힘
+# 참고 번호(① 공식 · ③ 구매예측 각 5세트)를 ④ 계산에 조합 (2026-12-02 사용자 지시) — 읽기만, ①③ 등록본은 그대로
+REF_ALGOS = (("official_final", "① 공식"), ("purchase_prediction", "③ 구매예측"))
+W_REF = 0.25                              # 숫자 하나가 참고 세트에 한 번 나올 때마다 (10세트 모두면 2.5)
+W_REF_PICK = 1.0                          # 제미나이가 참고 번호 중 믿는다고 고른 숫자 (믿는 법칙과 같은 힘)
+REF_PICK_MAX = 12
+REF_WAIT_H = 18                           # 월요일 공개 뒤 이 시간까지 ①③ 등록을 기다림 (그 뒤엔 없이 추리)
 # shortcut: 믿는 법칙 힘은 고정값, 누적 성적(record.trusted)이 30건쯤 쌓이면 그 성적으로 바꿀 것
 EVID_PRIOR = 20.0                         # 방식의 힘을 잴 때 깔아 두는 '우연과 같음' 기록 (우연 기대 20번어치) — 기록이 적을 때 튀지 않게
 ZONES = ("앞", "가운데", "뒤", "전체")     # 이어받기 표의 자리 구분
@@ -433,8 +439,46 @@ def pick_sets(laws, masks, sample, cand_w, past, F, mode_w, boost=()):
     return top_sets(score, sample, past)
 
 
-def make_sets(ctx, trusted=()):
-    """다음 회차 번호 5세트 — 성적이 우연을 넘은 방식의 법칙(힘 = 성적) + 꿈이 믿는 법칙(힘 W_TRUST) + 조수 후보 숫자"""
+def ref_weights(ref, picks=()):
+    """참고 번호 → 숫자별 힘 (길이 46). 참고 세트에 나온 횟수 × W_REF + 제미나이가 고른 숫자 W_REF_PICK"""
+    w = np.zeros(46)
+    for sets in (ref or {}).values():
+        for s in sets:
+            for v in s:
+                w[int(v)] += W_REF
+    for v in picks or ():
+        w[int(v)] += W_REF_PICK
+    return w
+
+
+def clean_ref_picks(raw, ref):
+    pool = {int(v) for sets in (ref or {}).values() for s in sets for v in s}
+    out = []
+    for v in raw or []:
+        try:
+            v = int(v)
+        except (TypeError, ValueError):
+            continue
+        if v in pool and v not in out:
+            out.append(v)
+    return out[:REF_PICK_MAX]
+
+
+def load_ref(db, target):
+    """① 공식 · ③ 구매예측 등록본 (각 최신 버전 1건) — 없으면 빠짐"""
+    out = {}
+    for algo, label in REF_ALGOS:
+        got = db.get("research_predictions", {"select": "sets,version", "algorithm": f"eq.{algo}", "target_round": f"eq.{target}",
+                                              "order": "generated_at.desc", "limit": "1"})
+        sets = [sorted(int(v) for v in s) for s in ((got[0].get("sets") or []) if got else []) if len(s) == 6]
+        if sets:
+            out[label] = sets
+    return out
+
+
+def make_sets(ctx, trusted=(), ref_w=None):
+    """다음 회차 번호 5세트 — 성적이 우연을 넘은 방식의 법칙(힘 = 성적) + 꿈이 믿는 법칙(힘 W_TRUST) + 조수 후보 숫자
+    + 참고 번호(①③) 숫자 힘"""
     boost = {ctx["key"].get((tuple(x["f"]), x["mode"], x["next"])) for x in trusted}
     score = np.zeros(SAMPLE)
     for k in sorted(ctx["masks"]):
@@ -442,6 +486,8 @@ def make_sets(ctx, trusted=()):
         if w:
             score += w * ctx["masks"][k]
     score += ctx["cand_w"][ctx["sample"]].sum(1)
+    if ref_w is not None:
+        score += ref_w[ctx["sample"]].sum(1)
     return top_sets(score, ctx["sample"], ctx["past"])
 
 
@@ -626,6 +672,9 @@ SYSTEM = """당신은 '7183 에이전트'입니다. 로또 당첨번호의 법�
 - trusted: [지금 살아 있는 법칙] 목록에서 다음 회차에 이어질 것 같은 것을 최대 3개, 목록의 번호(id)로 고르고 이유를 쓰세요.
   같은 자리 묶음에서 여러 개를 고르기보다 서로 다른 자리를 고르는 편이 정보가 많습니다. [이어받기 표]로 다음에 살아날 자리를 가늠해 보세요.
   다음 주에 맞았는지 그대로 채점합니다.
+- ref_numbers: [참고 번호]는 다른 엔진(① 공식 · ③ 구매예측)이 이번 회차에 낸 10세트입니다. 법칙 · 흐름과 맞는다고 보는 숫자를
+  최대 12개 고르세요. 번호를 뽑을 때 참고 세트의 숫자는 모두 조금씩 힘을 받고, 당신이 고른 숫자는 더 큰 힘(1.0)을 받아 5세트에 조합됩니다.
+  참고 번호가 없으면 빈 목록.
 - dream: 생태계 추리 — 무엇이 끊기고 무엇이 이어받았는지, 지금 흐름이 어디로 가는지 3~6문장.
 - new_parts: 지금 조각으로는 표현할 수 없는 계산이 필요하면 한두 문장으로 제안 (없으면 빈 문자열).
 - notes: 다음 주의 자신에게 남기는 연구 노트 (이어서 볼 것 · 버릴 것).
@@ -641,9 +690,10 @@ def dream_schema():
             "required": ["name", "digits", "why"], "additionalProperties": False}},
         "trusted": {"type": "array", "items": {"type": "object", "properties": {
             "id": {"type": "integer"}, "why": {"type": "string"}}, "required": ["id", "why"], "additionalProperties": False}},
+        "ref_numbers": {"type": "array", "items": {"type": "integer"}},
         "new_parts": {"type": "string"},
         "notes": {"type": "string"},
-    }, "required": ["dream", "cycles", "trusted", "new_parts", "notes"], "additionalProperties": False}
+    }, "required": ["dream", "cycles", "trusted", "ref_numbers", "new_parts", "notes"], "additionalProperties": False}
 
 
 BUSY_WAITS = (30, 60, 120, 180)           # 초 — 제미나이 서버 붐빔(503)일 때 다시 부르기 전 기다림 (모두 6분 30초)
@@ -787,7 +837,7 @@ def cycle_report(cycles, res, prev_done):
     return out, done_now
 
 
-def build_prompt(res, nums, rounds, cyc, prev, scored):
+def build_prompt(res, nums, rounds, cyc, prev, scored, ref=None):
     nx = res["next"]
     L = [f"다음 회차: {nx['round']}회", "", "[최근 20회 당첨번호]"]
     L += [f"- {rounds[k]}회: {' '.join(str(int(v)) for v in nums[k])}" for k in range(len(rounds) - 20, len(rounds))]
@@ -820,6 +870,11 @@ def build_prompt(res, nums, rounds, cyc, prev, scored):
     L += [f"- {c['name']}: {'→'.join(str(v) for v in c['digits'])} ({'사장님' if c['by'] == 'seed' else '내가 꿈꿈'} · {c['registered_round']}회 등록) · "
           f"복기 {c['replay'][1]}번 중 {c['replay'][0]}번(우연 {c['replay'][2]}) · 등록 뒤 {c['since'][1]}번 중 {c['since'][0]}번(우연 {c['since'][2]})"
           for c in cyc]
+    L += ["", "[참고 번호 — 다른 엔진이 이번 회차에 낸 세트 (5세트에 조합됨)]"]
+    L += [f"- {label}: " + " / ".join(" ".join(map(str, s)) for s in sets) for label, sets in (ref or {}).items()] or ["- (아직 없음)"]
+    if ref:
+        cnt = ref_weights(ref) / W_REF
+        L += ["- 여러 세트에 겹친 숫자: " + (", ".join(f"{v}({int(cnt[v])}번)" for v in np.argsort(-cnt, kind="stable")[:10] if cnt[v] >= 2) or "없음")]
     L += ["", "[지난 회차에 내가 믿은 법칙의 결과]"]
     L += [f"- {i['law']} [{i['mode']}] 예상 {i['next']} → 실제 {i['actual']} ({'적중' if i['hit'] else '빗나감'})" for i in scored] or ["- (없음)"]
     rec = (prev or {}).get("record") or {}
@@ -907,7 +962,11 @@ def weekly(db, a):
               "gold": [og[0] + len(pg), og[1] + sum(pg)]}                                       # 황금 숫자 수 · 적중
     prev_done = {c["name"] for c in (carry.get("cycles") or []) if c.get("complete")}
     cyc, done_now = cycle_report(cycles, res, prev_done)
-    prompt = build_prompt(res, nums, rounds, cyc, dict(prev or {}, record=record), scored)
+    ref = (cur or {}).get("ref_sets") if registered else load_ref(db, target)
+    from research_release import release_at_utc
+    rel = release_at_utc(dd, latest)
+    ref_wait = not ref and not have_ai and rel is not None and now < rel + timedelta(hours=REF_WAIT_H)
+    prompt = build_prompt(res, nums, rounds, cyc, dict(prev or {}, record=record), scored, ref)
     data = model = err = None
     by = "gemini"
     if have_ai:   # 이번 회차 꿈은 이미 받음 — 다시 부르지 않고 번호 등록만 마저 한다
@@ -917,6 +976,8 @@ def weekly(db, a):
         print(f"  {target}회 꿈은 대신 쓴 답 파일을 씀 ({by} · {model})")
     elif quota_wait:   # 한도가 풀릴 때까지 부르지 않는다 (번호 등록만 마저 한다)
         err = wait_note
+    elif ref_wait:     # ①③ 등록 뒤에 제미나이가 같이 보고 추리하게 (월요일 공개 뒤 REF_WAIT_H 시간까지)
+        err = "참고 번호(① 공식 · ③ 구매예측) 등록 대기 — 등록되면 제미나이가 같이 보고 추리"
     elif os.environ.get("GEMINI_API_KEY"):
         try:
             data, model = ask_dream(prompt)
@@ -929,11 +990,14 @@ def weekly(db, a):
     else:
         err = "GEMINI_API_KEY 없음"
     nx = res["next"]
+    ref_picks = []
     if have_ai:
         new, trusted = [], cur.get("trusted") or []
+        ref_picks = cur.get("ref_numbers") or []
     elif data:
         new = clean_cycles(data.get("cycles"), cycles, latest, by)
         trusted = clean_trusted(data.get("trusted"), nx["laws"])
+        ref_picks = clean_ref_picks(data.get("ref_numbers"), ref)
         if new:   # 새 순환을 넣어 다시 세어, 꿈꾼 순환의 첫 성적을 함께 저장
             # shortcut: 사전이 꽉 차면 오래된 순환부터 버림, 완성에 가까운 순환을 지키려면 성적순으로 바꿀 것
             seed = [c for c in cycles if c["by"] == "seed"]
@@ -955,7 +1019,7 @@ def weekly(db, a):
         if ok and not ai:   # 제미나이 추리 없이는 번호를 내지 않는다 — 마감 전까지 다음 실행에서 다시 (2026-12-01 사용자 지시)
             sets_status, sets_note = "waiting_ai", "제미나이 추리 대기 — 제미나이가 답해야 번호가 나옵니다 (판매 마감 전까지 다시 시도)"
         elif ok:
-            sets, sets_by = make_sets(res["ctx"], trusted), (by if ai else "rule")
+            sets, sets_by = make_sets(res["ctx"], trusted, ref_weights(ref, ref_picks)), (by if ai else "rule")
             if a.dry_run:
                 sets_status = "dry-run"
             else:
@@ -970,7 +1034,7 @@ def weekly(db, a):
     # 늦은 제미나이 번호 — 월요일 등록 번호(sets)는 그대로 두고 별도 버전으로만 남긴다 (덮어쓰지 않음)
     late, late_at, late_by = (cur or {}).get("late_sets") or [], (cur or {}).get("late_sets_at"), (cur or {}).get("late_sets_by")
     if late_want and ai:
-        late, late_at, late_by = make_sets(res["ctx"], trusted), now.isoformat(), by
+        late, late_at, late_by = make_sets(res["ctx"], trusted, ref_weights(ref, ref_picks)), now.isoformat(), by
         if not a.dry_run:
             try:
                 db.upsert("research_predictions", [{
@@ -1001,6 +1065,7 @@ def weekly(db, a):
         "scout": {k: nx[k] for k in ("follow", "grid", "gold", "nearest")},
         "cycles": cyc, "new_cycles": kept.get("new_cycles") or [c["name"] for c in new], "completed_now": done_now,
         "dream": str(kept.get("dream") or (data or {}).get("dream") or "")[:1500], "trusted": trusted,
+        "ref_sets": ref or {}, "ref_numbers": ref_picks,   # 조합한 참고 번호(①③) · 제미나이가 고른 숫자
         "new_parts": str(kept.get("new_parts") or (data or {}).get("new_parts") or "")[:400],
         "notes": str(kept.get("notes") or (data or {}).get("notes") or (prev or {}).get("notes") or "")[:1500],
         "scored_sets": pm,
@@ -1016,6 +1081,7 @@ def weekly(db, a):
     if late:
         print(f"  주중 추가 번호 ({late_by} · {LATE_VERSION} · {late_at}): {late}")
     print(f"  황금 숫자: {gold_numbers or '없음'}")
+    print(f"  참고 번호: {', '.join(f'{k} {len(v)}세트' for k, v in (ref or {}).items()) or '없음'} · 제미나이가 고른 숫자 {ref_picks or '없음'}")
     for x in trusted:
         print(f"  믿는 법칙: {x['law']} [{x['mode']}] → {x['next']} — {x['why']}")
     if payload["dream"]:
@@ -1064,6 +1130,10 @@ def selfcheck():
     assert quota_until("429 RESOURCE_EXHAUSTED", t0).astimezone(KST).strftime("%m/%d %H:%M") == "11/25 17:05"   # 못 읽으면 다음 17:05
     assert quota_until("503 UNAVAILABLE high demand", t0) is None
     assert [x["id"] for x in clean_trusted([{"id": 9, "why": ""}, {"id": "1", "why": "w"}, {"id": 1, "why": "중복"}, None], laws)] == [1]
+    _ref = {"① 공식": [[1, 2, 3, 4, 5, 6]], "③ 구매예측": [[1, 7, 8, 9, 10, 11]]}
+    assert clean_ref_picks([1, "7", 44, 1, "x"], _ref) == [1, 7]          # 참고 번호 밖 · 중복 · 엉뚱한 값은 버림
+    _w = ref_weights(_ref, [7])
+    assert _w[1] == 2 * W_REF and _w[7] == W_REF + W_REF_PICK and _w[44] == 0 and ref_weights({}).sum() == 0
 
 
 def main():
