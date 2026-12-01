@@ -103,7 +103,8 @@ jobs:
           SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
         run: python research_hypothesis_track.py
       - name: 연금복권 — 명당 · 번호 엔진 · 연금 가설 트랙 (목 18시 KST 이후 고정)
-        if: ${{ !cancelled() && env.FULL == '1' }}
+        # 재시도로 연금 몫(제미나이 아이디어)을 받은 실행에서도 돌아야 살 곳 · 살 것이 나온다 (2026-12-02)
+        if: ${{ !cancelled() && (env.FULL == '1' || contains(steps.plan.outputs.parts, 'pension')) }}
         continue-on-error: true
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
