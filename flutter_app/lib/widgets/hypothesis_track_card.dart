@@ -1,5 +1,6 @@
 // 브리핑 ⑤ 가설 트랙 — 제미나이 가설을 검증 전에 바로 쓰는 '상상 예측' (번호 5세트 · 명당 5곳)
 import 'package:flutter/material.dart';
+import '../utils/store_area.dart';
 
 import '../services/research/hypothesis_track.dart';
 import 'briefing_store_widgets.dart' show FavoriteStoreStar, pct;
@@ -316,7 +317,7 @@ class _HypothesisTrackStoresState extends State<HypothesisTrackStores> {
                             ],
                           ),
                           Text(
-                            '${s.region.isEmpty ? s.address : s.region} · 1등 ${s.first} · 2등 ${s.second} · 지방장 ${pct(s.pFirst)} × 가설 ×${s.factor.toStringAsFixed(2)}',
+                            '${storeArea(s.address, region: s.region)} · 1등 ${s.first} · 2등 ${s.second} · 지방장 ${pct(s.pFirst)} × 가설 ×${s.factor.toStringAsFixed(2)}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: 10.5, color: Colors.grey.shade600),

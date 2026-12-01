@@ -27,17 +27,13 @@ final _ok = <String, dynamic>{
 };
 
 void main() {
-  testWidgets('관리자 연금 탭 — 엔진 대기(입력 바로가기) · 명당 · 가설 대기', (tester) async {
+  testWidgets('관리자 연금 탭 — 명당 (번호 엔진 · 가설 트랙 6자리는 뺌)', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: PensionBriefingView(
         loader: () async => PensionBriefing.fromPayload(_waiting)))));
     await tester.pumpAndSettle();
     expect(find.text('338회 추천 · 2026-10-22 (목)'), findsOneWidget);
-    expect(find.textContaining('50회부터 가동'), findsOneWidget);
-    expect(find.byKey(const ValueKey('pension_input_shortcut')), findsOneWidget);
     expect(find.text('하당복권방'), findsOneWidget);
     expect(find.text('당첨확률 추정치: 2.73%'), findsOneWidget);
-    await tester.scrollUntilVisible(find.textContaining('제미나이 연금 가설이 아직 없습니다'), 200);
-    expect(find.textContaining('제미나이 연금 가설이 아직 없습니다'), findsOneWidget);
   });
 
   testWidgets('관리자 연금 탭 — 맨 위 살 곳 · 살 것 (제미나이 아이디어 · 조 · 끝자리 · 성적)', (tester) async {
@@ -60,7 +56,7 @@ void main() {
     expect(find.textContaining('1. 대박복권방'), findsOneWidget);
     expect(find.textContaining('[행운적]'), findsOneWidget);
     expect(find.textContaining('실전 조 1/2 (우연 0.8)'), findsOneWidget);
-    expect(tester.getTopLeft(find.text('이번 주 살 곳 · 살 것')).dy < tester.getTopLeft(find.text('연금 번호 엔진')).dy, isTrue);
+    expect(tester.getTopLeft(find.text('이번 주 살 곳 · 살 것')).dy < tester.getTopLeft(find.textContaining('연금 명당 TOP')).dy, isTrue);
   });
 
   testWidgets('제미나이가 못 하면 번호 · 살 곳을 내지 않음 (스피또 추리 · 연금 살 곳)', (tester) async {
@@ -77,14 +73,13 @@ void main() {
     expect(find.text('제미나이 추리 대기'), findsOneWidget);
   });
 
-  testWidgets('관리자 연금 탭 — 추천번호(엔진 · 가설 트랙)가 명당보다 위', (tester) async {
+  testWidgets('관리자 연금 탭 — 번호 엔진 · 가설 트랙 6자리는 없음 (살 곳 · 살 것 + 명당만)', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: PensionBriefingView(
         loader: () async => PensionBriefing.fromPayload(_waiting)))));
     await tester.pumpAndSettle();
-    final engine = tester.getTopLeft(find.text('연금 번호 엔진')).dy;
-    final track = tester.getTopLeft(find.text('연금 가설 트랙 — 제미나이')).dy;
-    final stores = tester.getTopLeft(find.textContaining('연금 명당 TOP')).dy;
-    expect(engine < track && track < stores, isTrue);
+    expect(find.text('연금 번호 엔진'), findsNothing);
+    expect(find.text('연금 가설 트랙 — 제미나이'), findsNothing);
+    expect(find.textContaining('연금 명당 TOP'), findsOneWidget);
   });
 
   testWidgets('일반 모드 연금 탭 — 상단 당첨번호 → ① 추천번호 · ② 연금 판매점(★ 저장) · 가설 트랙 없음', (tester) async {

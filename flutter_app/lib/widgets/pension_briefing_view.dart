@@ -82,11 +82,7 @@ class _PensionBriefingViewState extends State<PensionBriefingView> {
             else ...[
               // 살 곳 · 살 것 (구매 가이드) 맨 위 — 용지는 번호가 찍혀 진열돼 있어 '판매점 + 조 + 끝자리'만 고른다
               if (b.buy != null) ...[_buy(b.buy!), const SizedBox(height: 12)],
-              // 추천번호(엔진 · 가설 트랙)
-              _engine(b),
-              const SizedBox(height: 12),
-              _track(b),
-              const SizedBox(height: 12),
+              // 연금 번호 엔진 · 가설 트랙 6자리는 관리자 탭에서 뺌 — 용지는 진열된 것을 사므로 살 곳 · 살 것만 (2026-12-02 사용자 지시)
               _stores(b),
               const SizedBox(height: 12),
               const AgentExtraSection(lottery: 'pension', color: kPensionColor),
@@ -279,7 +275,7 @@ class _PensionBriefingViewState extends State<PensionBriefingView> {
       );
 
   Widget _stores(PensionBriefing b) => _card(
-        widget.admin ? '3' : '2',
+        widget.admin ? '1' : '2',
         widget.admin ? '연금 명당 TOP${b.stores.length}' : '연금 판매점',
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (!widget.admin) _small('연금복권 1·2등이 나온 판매점 · ★를 누르면 즐겨찾기에 저장됩니다'),
@@ -307,25 +303,5 @@ class _PensionBriefingViewState extends State<PensionBriefingView> {
             ),
           if (widget.admin && b.storeRule != null) _small(b.storeRule!),
         ]),
-      );
-
-  Widget _track(PensionBriefing b) => _card(
-        '2',
-        '연금 가설 트랙 — 제미나이',
-        b.trackStatus == 'ok'
-            ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                for (final t in b.trackTickets)
-                  Padding(padding: const EdgeInsets.only(bottom: 6), child: pensionTicket(t, color: const Color(0xFF6A1B9A))),
-                if (b.trackHyps.isEmpty)
-                  _small('이번 회차 조건에 맞는 가설이 없어 방향 없이 고른 번호입니다.')
-                else ...[
-                  const Text('사용한 가설', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
-                  for (final h in b.trackHyps)
-                    _small('· ${h.statement}${h.z != null ? ' — 최근 z ${h.z!.toStringAsFixed(2)}' : ''}${h.m != null ? ' · 성적 ×${h.m!.toStringAsFixed(2)}' : ''}'),
-                ],
-                _small('검증 전 가설 기반 예측입니다.'),
-              ])
-            : _note(b.trackNote ?? '연금 가설을 준비하고 있습니다.'),
-        chip: _chip(b.isFinal ? '목요일 8시 최종본' : '가설 기반', const Color(0xFF6A1B9A)),
       );
 }

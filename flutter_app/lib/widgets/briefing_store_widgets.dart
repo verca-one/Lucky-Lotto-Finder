@@ -1,5 +1,6 @@
 // 엔진 브리핑 ④ 이번 주 엔진 추천 명당 — 당첨 이력 패널 · 즐겨찾기(일반 모드와 같은 목록)
 import 'package:flutter/material.dart';
+import '../utils/store_area.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/lottery_store.dart';
@@ -520,7 +521,7 @@ class _StoreHitRankingCardState extends State<StoreHitRankingCard> {
               if (e.boosted) _tag('가설 ×${e.factor.toStringAsFixed(2)}', const Color(0xFF2E7D32)),
               if (up != 0) _tag(up > 0 ? '▲$up' : '▼${-up}', up > 0 ? const Color(0xFF1565C0) : Colors.grey),
             ]),
-            Text('${e.region.isEmpty ? e.address : e.region} · 1등 ${e.first} · 2등 ${e.second}',
+            Text('${storeArea(e.address, region: e.region)} · 1등 ${e.first} · 2등 ${e.second}',
                 maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, color: Colors.grey.shade600)),
           ]),
         ),
