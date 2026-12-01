@@ -514,6 +514,9 @@ def buy_block(nums, stores, track, latest, prev_payload, latest_winners, ideas=N
     use = [nums[r] for r in have[-WINDOW:]]
     pk = buy_picks(use, (track or {}).get("used"))
     ideas = ideas or []
+    if not ideas:   # 제미나이 추리를 통해서만 낸다 (2026-12-01) — 빈도 규칙은 채점 비교용으로만 남김
+        return dict(out, stores=[], rule_picks=pk, status="waiting_ai", backtest=None,
+                    note="제미나이 추리 대기 — 제미나이가 구매 아이디어를 내야 살 곳 · 살 것이 나옵니다 (월요일 연금 몫 · 실패하면 2시간마다 다시)")
     main = dict(pk, source="rule")
     if ideas:   # 제미나이가 창조한 첫 아이디어가 주력 (판매점은 아이디어가 고른 곳을 앞에)
         i0 = ideas[0]
@@ -622,8 +625,9 @@ def selfcheck():
     nums = {r: {"round": r, "group": 1 + r % 5, "number": f"{r:06d}"} for r in range(1, 61)}
     prev = {"target_round": 60, "buy": {"groups": [1, 2], "last1": 0, "last2": ["60"], "stores": [{"store_code": "A"}]}}
     b = buy_block(nums, {"stores": []}, {}, 60, prev, ["A"])
-    assert b["status"] == "ok" and b["scored_previous"] == {"group": True, "last1": True, "last2": True, "stores": True}, b
-    assert b["record"] == {"group": [1, 1], "last1": [1, 1], "last2": [1, 1], "stores": [1, 1]} and b["source"] == "rule"
+    assert b["status"] == "waiting_ai" and not b.get("groups") and b["rule_picks"]["groups"]   # 제미나이 없으면 번호 없음
+    assert b["scored_previous"] == {"group": True, "last1": True, "last2": True, "stores": True}, b
+    assert b["record"] == {"group": [1, 1], "last1": [1, 1], "last2": [1, 1], "stores": [1, 1]}
     idea = {"lens": "패턴적", "idea": "y", "groups": [5], "last1": 1, "last2": ["01"], "stores": []}
     b2 = buy_block(nums, {"stores": [{"store_code": "S", "name": "N"}]}, {}, 60, dict(prev, buy=dict(prev["buy"], ideas=[idea])), [], [idea], "g")
     assert b2["source"] == "gemini" and b2["groups"] == [5] and b2["rule_picks"]["groups"]

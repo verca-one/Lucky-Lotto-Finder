@@ -952,7 +952,9 @@ def weekly(db, a):
     else:
         from research_release import prediction_allowed
         ok, sets_note, _ = prediction_allowed(db.get, target, dd, latest)
-        if ok:
+        if ok and not ai:   # 제미나이 추리 없이는 번호를 내지 않는다 — 마감 전까지 다음 실행에서 다시 (2026-12-01 사용자 지시)
+            sets_status, sets_note = "waiting_ai", "제미나이 추리 대기 — 제미나이가 답해야 번호가 나옵니다 (판매 마감 전까지 다시 시도)"
+        elif ok:
             sets, sets_by = make_sets(res["ctx"], trusted), (by if ai else "rule")
             if a.dry_run:
                 sets_status = "dry-run"

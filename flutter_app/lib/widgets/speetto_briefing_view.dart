@@ -664,7 +664,7 @@ class _SpeettoInferCardState extends State<SpeettoInferCard> {
                   padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                   decoration: BoxDecoration(color: (gemini ? kSpeettoColor : Colors.grey).withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
                   child: Text(keptAt != null ? '${keptAt.month}/${keptAt.day} 제미나이 추리 (${ago == 0 ? '오늘' : '$ago일 전'})'
-                      : gemini ? '제미나이 추리' : '계산 · 과거 순위 (제미나이 실패)',
+                      : gemini ? '제미나이 추리' : '제미나이 추리 대기',
                       style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: gemini ? kSpeettoColor : Colors.grey.shade700)),
                 ),
               ]),
@@ -672,7 +672,16 @@ class _SpeettoInferCardState extends State<SpeettoInferCard> {
                 const SizedBox(height: 4),
                 Text('${inf['summary']}', style: const TextStyle(fontSize: 11.5, height: 1.4)),
               ],
-              for (final g in games) _game(g, snap.data!.editions, snap.data!),
+              // 제미나이 추리를 통해서만 살 회차 · 판매점을 보여 준다 (2026-12-01 사용자 지시)
+              if (gemini)
+                for (final g in games) _game(g, snap.data!.editions, snap.data!)
+              else
+                Padding(
+                  key: const ValueKey('speetto_infer_wait'),
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text('제미나이가 아직 추리하지 못했습니다 — 제미나이가 답해야 살 회차 · 판매점이 나옵니다 (목요일 스피또 몫 · 연구소 › AI 부서 [재시도]).',
+                      style: TextStyle(fontSize: 11.5, color: Colors.grey.shade800, height: 1.4)),
+                ),
               const SizedBox(height: 4),
               Text('살 차수는 계산(남은 1등 ÷ 안 팔린 장수)입니다. 판매점 · 지역은 가설 기반이며 한 장의 확률을 바꾸지 않습니다. 매일 17시 새 당첨을 반영해 고칩니다.',
                   style: TextStyle(fontSize: 10, color: Colors.grey.shade600, height: 1.4)),

@@ -63,6 +63,20 @@ void main() {
     expect(tester.getTopLeft(find.text('이번 주 살 곳 · 살 것')).dy < tester.getTopLeft(find.text('연금 번호 엔진')).dy, isTrue);
   });
 
+  testWidgets('제미나이가 못 하면 번호 · 살 곳을 내지 않음 (스피또 추리 · 연금 살 곳)', (tester) async {
+    final sp = SpeettoBriefing.fromPayload({'games': [], 'infer': {'source': 'rule', 'games': [
+      {'game': 'SP1000', 'label': '스피또1000', 'pick_edition': 112, 'why': '계산', 'picks': [{'name': '스파', 'why': '과거'}]}]}});
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: SpeettoInferCard(loader: () async => sp)))));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('speetto_infer_wait')), findsOneWidget);
+    expect(find.textContaining('스파'), findsNothing);
+    final p = Map<String, dynamic>.from(_waiting)..['buy'] = {'status': 'waiting_ai', 'note': '제미나이 추리 대기 — 테스트'};
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: PensionBriefingView(key: const ValueKey('pw'), loader: () async => PensionBriefing.fromPayload(p)))));
+    await tester.pumpAndSettle();
+    expect(find.text('제미나이 추리 대기 — 테스트'), findsOneWidget);
+    expect(find.text('제미나이 추리 대기'), findsOneWidget);
+  });
+
   testWidgets('관리자 연금 탭 — 추천번호(엔진 · 가설 트랙)가 명당보다 위', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: PensionBriefingView(
         loader: () async => PensionBriefing.fromPayload(_waiting)))));

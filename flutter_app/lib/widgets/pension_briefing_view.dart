@@ -213,7 +213,7 @@ class _PensionBriefingViewState extends State<PensionBriefingView> {
     return Container(
       key: const ValueKey('pension_buy'),
       child: _card('★', '이번 주 살 곳 · 살 것',
-          chip: _chip(u.source == 'gemini' ? '제미나이 아이디어' : '빈도 규칙', u.source == 'gemini' ? const Color(0xFF4527A0) : kPensionColor),
+          chip: _chip(u.status == 'ok' ? '제미나이 아이디어' : '제미나이 추리 대기', u.status == 'ok' ? const Color(0xFF4527A0) : Colors.grey),
           u.status != 'ok'
               ? _note(u.note ?? '준비 중')
               : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
