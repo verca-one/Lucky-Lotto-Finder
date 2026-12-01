@@ -30,6 +30,10 @@ import research_review_worker as R
 VERSION = "sa-1.4"
 CLAUDE_MODEL = "claude-opus-5-5"
 GEMINI_MODEL = "gemini-3.8-flash"   # 무료 등급 있음 (ai.google.dev 요금표)
+# 3.8 Flash 가 붐빔(503) · 한도(무료 하루 20번) · 시간 초과면 한도가 따로인 Flash Lite(무료 하루 500번)로 (2026-12-02:
+# 12/01 하루 62번 불러 답 0건 — 연금 추리가 매번 420초 시간 초과, 재시도로 하루 한도 초과)
+GEMINI_FALLBACK = "gemini-3.5-flash-lite"
+GEMINI_MODELS = (GEMINI_MODEL, GEMINI_FALLBACK)
 MAX_DIRECTIONS = 5
 DAILY_HYPS = 20           # AI 마다 하루 새 가설 수
 DAILY_APPLIED = 10        # AI 마다 하루 응용 가설 수 (이전 가설에 조건 보충·결과 변경)
@@ -278,31 +282,28 @@ def ask_gemini(prompt, system=None, sch=None):
     from google import genai
     raw = os.environ["GEMINI_API_KEY"]
     m = re.search(r"AIza[0-9A-Za-z_\-]{35}", raw)   # 붙여넣기 때 섞인 보이지 않는 문자·중복 제거
-    client = genai.Client(api_key=m.group(0) if m else raw.strip(), http_options={"timeout": 180_000})  # 3분 (ms)
-    for attempt in range(3):
+    client = genai.Client(api_key=m.group(0) if m else raw.strip(), http_options={"timeout": GEMINI_DEADLINE * 1000})
+    errs = []
+    for model in GEMINI_MODELS:
         try:
-            it = _within(GEMINI_DEADLINE, lambda: client.interactions.create(
-                model=GEMINI_MODEL,
-                system_instruction=system or SYSTEM,
-                input=prompt,
-                response_format={"type": "text", "mime_type": "application/json", "schema": _strip_additional(sch or schema())},
-            ))
-            break
+            text = gemini_stream(client, model, system or SYSTEM, _strip_additional(sch or schema()), prompt, GEMINI_DEADLINE)
+            if model != GEMINI_MODEL:
+                print(f"[gemini] {GEMINI_MODEL} 실패 → {model} 로 답 받음", file=sys.stderr)
+            return json.loads(text), model, {"input_tokens": None, "output_tokens": None}
         except Exception as e:  # SDK 예외 종류가 버전마다 달라 구글 오류 문장을 남김 (키처럼 보이는 문자열은 가림)
             msg = re.sub(r"AIza[0-9A-Za-z_\-]{20,}", "AIza***", str(e))[:400]
-            # 일시 오류(붐빔 503 · 429 · 연결 끊김)는 기다렸다 다시 — 2026-11 503 으로 3주 연속 복기가 규칙 대체됨
-            if attempt < 2 and re.search(r"503|429|500|high demand|unavailable|disconnect|Connection", msg, re.I):
-                print(f"[gemini] 일시 오류 — {30 * (attempt + 1)}초 뒤 다시 ({attempt + 1}/3): {type(e).__name__}", file=sys.stderr)
-                time.sleep(30 * (attempt + 1))
-                continue
-            raise AiFailed(f"Gemini API 오류: {type(e).__name__} — {msg}") from e
-    status = getattr(it, "status", "completed")
-    if status not in ("completed", None):
-        raise AiFailed(f"Gemini 응답 상태 {status}")
-    u = getattr(it, "usage", None)
-    usage = {"input_tokens": getattr(u, "total_input_tokens", None),
-             "output_tokens": (getattr(u, "total_output_tokens", 0) or 0) + (getattr(u, "total_thought_tokens", 0) or 0)}
-    return json.loads(it.output_text), GEMINI_MODEL, usage
+            print(f"[gemini] {model} 실패: {type(e).__name__} — {msg[:200]}", file=sys.stderr)
+            errs.append(f"{model}: {type(e).__name__} — {msg}")
+    raise AiFailed("Gemini API 오류: " + " | ".join(errs))
+
+
+def gemini_stream(client, model, system, sch, prompt, deadline, thinking="low"):
+    """답을 조금씩 받는 방식(스트리밍) · 생각 낮음 — 한 번에 받는 방식은 420초 시간 초과가 이어졌다 (7183 은 이 방식으로 답을 받음).
+    Flash Lite 처럼 생각 설정이 없는 모델은 생각 설정 없이."""
+    from google.genai import types
+    extra = {"thinking_config": types.ThinkingConfig(thinking_level=thinking)} if thinking and "lite" not in model else {}
+    cfg = types.GenerateContentConfig(system_instruction=system, response_mime_type="application/json", response_schema=sch, **extra)
+    return _within(deadline, lambda: "".join(ch.text or "" for ch in client.models.generate_content_stream(model=model, contents=prompt, config=cfg)))
 
 
 # 연결된 AI (키가 있는 것만, 회차당 각 1번) — 둘 다 있으면 둘 다 제안 → 화면에서 Claude/Gemini 구분

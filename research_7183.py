@@ -741,7 +741,7 @@ def ask_dream(prompt):
             print(f"[7183 gemini] {label} 실패 ({time.time() - t0:.0f}초 · 첫 조각 {got['first']}초 · 받은 글자 {sum(map(len, got['text']))}): "
                   f"{type(e).__name__} — {msg}", file=sys.stderr)
             last = f"{label}: {type(e).__name__} — {msg}"
-            if busy_error(msg) and waits:
+            if busy_error(msg) and len(waits) > 2:   # 붐빔도 하루 한도를 쓴다(12/01 27/20) — 두 번만 기다리고 Flash Lite 로
                 w = waits.pop(0)
                 print(f"[7183 gemini] 서버 붐빔(503) — {w}초 뒤 다시 (남은 재시도 {len(waits)}번)", file=sys.stderr)
                 time.sleep(w)
@@ -749,6 +749,12 @@ def ask_dream(prompt):
             if not re.search(r"\b400\b|INVALID_ARGUMENT", msg):
                 break   # 설정 문제(400)일 때만 기본 설정으로 다시 — 한도 초과(무료 하루 20번) · 시간 초과는 다시 불러도 한도만 쓴다
             i += 1
+    try:   # 한도가 따로인 Flash Lite 로 한 번 더 (2026-12-02)
+        text = S.gemini_stream(client, S.GEMINI_FALLBACK, SYSTEM, base["response_schema"], prompt, DREAM_DEADLINE)
+        print(f"[7183 gemini] {S.GEMINI_MODEL} 실패 → {S.GEMINI_FALLBACK} 로 답 받음", file=sys.stderr)
+        return json.loads(text), S.GEMINI_FALLBACK
+    except Exception as e:
+        last += f" | {S.GEMINI_FALLBACK}: {type(e).__name__} — " + re.sub(r"AIza[0-9A-Za-z_\-]{20,}", "AIza***", str(e))[:400]
     raise RuntimeError(last)
 
 

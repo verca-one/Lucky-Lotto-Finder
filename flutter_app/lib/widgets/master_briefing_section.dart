@@ -17,7 +17,7 @@ import 'agent_store_evidence_widgets.dart';
 import 'briefing_store_widgets.dart';
 import 'agent7183_card.dart';
 import 'hypothesis_track_card.dart';
-import 'purchase_recommend_card.dart' show lottoBall, statusChip, popularityValidationLine;
+import 'purchase_recommend_card.dart' show lottoBall, statusChip;
 import 'store_map_buttons.dart';
 import 'set_review_card.dart';
 import 'briefing_set_marks.dart';
@@ -131,18 +131,6 @@ class _MasterBriefingSectionState extends State<MasterBriefingSection> {
             ],
           ),
           const SizedBox(height: 12),
-          // 참고 번호(① · ③)는 기본 접힘 — 화면에는 살 번호 10세트(만원)만 (2026-12-01 사용자 지적)
-          FoldedRefSection(
-            key: const ValueKey('ref_buy_section'),
-            children: [
-              _engineCard(b, footer: BriefingDeskMemo(area: 'official', target: b.targetRound)),
-              const SizedBox(height: 10),
-              if (!open)
-                _areaPlaceholder('3', '${b.targetRound}회 구매예측 번호', const Color(0xFF00897B), wait)
-              else
-                _purchaseCard(b, '3', footer: BriefingDeskMemo(area: 'purchase', target: b.targetRound)),
-            ],
-          ),
           const SizedBox(height: 12),
           _storeCard(b, '4'),
         ]));
@@ -176,137 +164,6 @@ class _MasterBriefingSectionState extends State<MasterBriefingSection> {
         Expanded(child: Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: color))),
         if (chip != null) chip,
       ]);
-
-  Widget _balls(List<int> nums, {double size = 28}) => Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: nums.map((n) => lottoBall(n, size: size)).toList(),
-      );
-
-  /// [markId] 가 있으면 체크(흐림 + 취소선) · ★(나의 번호 저장)
-  Widget _setRow(int i, List<int> nums, Color color, {String? trailing, String? markId}) => Container(
-        margin: const EdgeInsets.only(bottom: 6),
-        padding: EdgeInsets.symmetric(horizontal: markId == null ? 8 : 2, vertical: markId == null ? 7 : 3),
-        decoration: BoxDecoration(color: color.withValues(alpha: 0.06), borderRadius: BorderRadius.circular(10)),
-        child: markId == null ? _setRowBody(i, nums, color, trailing) : BriefingSetMarks(id: markId, numbers: nums, child: _setRowBody(i, nums, color, trailing)),
-      );
-
-  Widget _setRowBody(int i, List<int> nums, Color color, String? trailing) => Row(children: [
-          SizedBox(width: 18, child: Text('$i', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: color))),
-          Expanded(child: _balls(nums)),
-          if (trailing != null) ...[
-            const SizedBox(width: 6),
-            Text(trailing, style: const TextStyle(fontSize: 9.5, color: Color(0xFF888888))),
-          ],
-        ]);
-
-  // ① 엔진 추천번호 — 공식 최종 예측 5세트 (패턴 분석·추천번호 화면과 같은 스냅샷)
-  Widget _engineCard(MasterBriefing b, {Widget? footer}) {
-    final o = b.official;
-    final f = o != null && o.hasSets ? o.rec : null;
-    const color = Color(0xFF1565C0);
-    return _box(Padding(
-      padding: const EdgeInsets.all(14),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _header('1', '${b.targetRound}회 엔진 추천번호', color,
-            chip: f == null
-                ? null
-                : statusChip(f.verifiedEdge ? '검증 신호 반영' : '검증된 당첨확률 우위 없음',
-                    f.verifiedEdge ? Colors.teal.shade700 : Colors.grey)),
-        const SizedBox(height: 4),
-        if (o != null && f != null)
-          Text(officialProvenanceLine(o),
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.grey.shade700, height: 1.4)),
-        if (o?.statusNote != null)
-          Text(o!.statusNote!, style: TextStyle(fontSize: 11, color: Colors.orange.shade900, height: 1.4)),
-        const SizedBox(height: 8),
-        if (f == null)
-          Text(
-              b.officialError != null
-                  ? '${b.targetRound}회 최종 예측을 불러오지 못했습니다: ${b.officialError}'
-                  : '${b.targetRound}회 $kOfficialPreparingMessage — 다른 회차 번호를 대신 표시하지 않습니다.',
-              style: TextStyle(fontSize: 12, color: Colors.orange.shade900))
-        else ...[
-          ...f.sets.asMap().entries.map((s) {
-            final ps = b.popularity?.scoreOf(s.value);
-            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              _setRow(s.key + 1, s.value, color, markId: '${b.targetRound}:official:${s.key}'),
-              if (ps != null) Padding(padding: const EdgeInsets.fromLTRB(26, 0, 0, 6), child: PopularityTag(score: ps)),
-            ]);
-          }),
-          if (b.popularity != null && b.popularity!.official.isNotEmpty)
-            Text('인기도: 다른 사람들이 같은 조합을 고를 가능성(무작위 조합 대비). 1등 확률은 같고, 당첨 시 나눠 가질 사람 수가 달라집니다.',
-                style: TextStyle(fontSize: 10, color: Colors.grey.shade600, height: 1.4)),
-          Text('마스터, ${f.note}', style: TextStyle(fontSize: 10.5, color: Colors.grey.shade700, height: 1.4)),
-        ],
-        ?footer,
-      ]),
-    ));
-  }
-
-  // ① 아래 — 연구용 Number 엔진 기본 조합 (기본 접힘. 펼쳐도 스크롤 이동 없음)
-  Widget _numberBaseResearchTile(MasterBriefing b) {
-    final e = b.engine;
-    const color = Color(0xFF1565C0);
-    return Theme(
-      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-      child: ExpansionTile(
-        initiallyExpanded: false,
-        tilePadding: EdgeInsets.zero,
-        childrenPadding: const EdgeInsets.only(bottom: 4),
-        expandedCrossAxisAlignment: CrossAxisAlignment.start,
-        title: Text('연구용 · Number 엔진 기본 조합 (최종 추천 아님)',
-            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Colors.grey.shade700)),
-        children: [
-          if (e != null)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: statusChip(e.baseLive ? 'Number 엔진 · 실전' : '실전 아님', e.baseLive ? color : Colors.grey),
-            ),
-          const SizedBox(height: 4),
-          Text(e?.note ?? '엔진 예측을 불러오지 못했습니다.', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
-          const SizedBox(height: 8),
-          if (!b.numbersReleased)
-            Text('${b.targetRound}회 번호는 ${b.release?.releaseLabel ?? '월요일 0시'}에 공개됩니다 (수동 추천으로 먼저 받을 수 있음).',
-                style: TextStyle(fontSize: 12, color: Colors.orange.shade900))
-          else if (e == null || e.baseSets.isEmpty)
-            Text('${b.targetRound}회 Number 엔진 기본 조합이 아직 없습니다. 새 회차 처리 후 자동 생성됩니다.',
-                style: TextStyle(fontSize: 12, color: Colors.orange.shade900))
-          else
-            ...e.baseSets.asMap().entries.map((s) => _setRow(s.key + 1, s.value, Colors.grey.shade600)),
-          Text('마스터, 엔진 번호는 과거 지표 방향으로 고른 조합입니다. 순방향 검증에서 무작위보다 나은 적중은 확인되지 않았습니다.',
-              style: TextStyle(fontSize: 10.5, color: Colors.grey.shade700, height: 1.4)),
-        ],
-      ),
-    );
-  }
-
-  // ② 구매예측 번호 — 검증 통과 시에만 표시 (미통과면 카드 자체를 생략)
-  Widget _purchaseCard(MasterBriefing b, String no, {Widget? footer}) {
-    final p = b.purchase;
-    const color = Color(0xFF00897B);
-    if (p == null || p.recommendations.isEmpty) {
-      return _areaPlaceholder(no, '${b.targetRound}회 구매예측 번호', color, '이번 회차 구매예측 저장본 없음');
-    }
-    return _box(Padding(
-      padding: const EdgeInsets.all(14),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _header(no, '${b.targetRound}회 구매예측 번호', color,
-            chip: statusChip(p.validated ? '검증 통과' : '검증 미통과', p.validated ? color : Colors.grey)),
-        const SizedBox(height: 4),
-        Text('실제 판매 데이터로 검증한 "덜 팔리는 조합" — 당첨 시 상금을 나눌 사람이 적은 번호',
-            style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
-        const SizedBox(height: 2),
-        Text(popularityValidationLine(p.popularity), style: TextStyle(fontSize: 10.5, color: Colors.teal.shade800, height: 1.4)),
-        const SizedBox(height: 8),
-        ...p.recommendations.asMap().entries.map((r) => _setRow(r.key + 1, r.value.numbers, color,
-            trailing: '인기도 ×${(r.value.popularityIndex ?? 1).toStringAsFixed(2)}', markId: '${b.targetRound}:purchase:${r.key}')),
-        Text('마스터, 모든 조합의 1등 확률은 같습니다(1/8,145,060). 구매예측은 확률이 아니라 "당첨 시 나눠 가질 위험"을 줄이는 선택이며, '
-            '인기도 ×0.xx 는 평균 조합 대비 판매 비율 추정입니다.',
-            style: TextStyle(fontSize: 10.5, color: Colors.grey.shade700, height: 1.4)),
-        ?footer,
-      ]),
-    ));
-  }
 
   // ③ 이번 주 엔진 추천 명당
   Widget _storeCard(MasterBriefing b, String no) {
@@ -857,48 +714,6 @@ class LedgerSetsCard extends StatelessWidget {
   }
 }
 
-
-/// 참고 번호(사지 않음 · 채점만) — 기본 접힘, 눌러야 펼쳐짐
-class FoldedRefSection extends StatefulWidget {
-  final List<Widget> children;
-  const FoldedRefSection({super.key, required this.children});
-  @override
-  State<FoldedRefSection> createState() => _FoldedRefSectionState();
-}
-
-class _FoldedRefSectionState extends State<FoldedRefSection> {
-  bool _open = false;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
-        decoration: BoxDecoration(
-          color: Colors.blueGrey.withValues(alpha: 0.05),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Colors.blueGrey.withValues(alpha: 0.35)),
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          InkWell(
-            key: const ValueKey('ref_buy_toggle'),
-            onTap: () => setState(() => _open = !_open),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(children: [
-                const Icon(Icons.visibility_outlined, size: 18, color: Colors.blueGrey),
-                const SizedBox(width: 6),
-                const Expanded(
-                  child: Text('참고 번호 — 사지 않음 (① 공식 · ③ 구매예측 · ④ 제미나이 5세트에 조합됨)',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.blueGrey)),
-                ),
-                Icon(_open ? Icons.expand_less : Icons.expand_more, color: Colors.blueGrey),
-              ]),
-            ),
-          ),
-          if (_open) ...[...widget.children, const SizedBox(height: 8)],
-        ]),
-      );
-}
 
 /// 브리핑 구역 묶음 — '구매할 번호' · '참고' 를 한눈에 구분
 class BriefingSection extends StatelessWidget {
