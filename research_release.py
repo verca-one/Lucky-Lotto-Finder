@@ -24,6 +24,17 @@ def release_at_utc(prev_draw_date, prev_round=None):
     return datetime(d.year, d.month, d.day, tzinfo=timezone.utc) + timedelta(days=RELEASE_DAYS) - timedelta(hours=9)
 
 
+# 요일별로 뽑기 (2026-12-03 사용자 지시) — ④ 제미나이(7183) 화요일 17시 KST · ② 비인기 수요일 0시 KST
+#   (월요일 0시 기준 + 시간). 앱 recommend_release.dart popularityAtUtc 와 짝
+A7183_DRAW_H = 24 + 17
+POP_DRAW_H = 48
+
+
+def draw_at_utc(prev_draw_date, prev_round, hours):
+    rel = release_at_utc(prev_draw_date, prev_round)
+    return rel + timedelta(hours=hours) if rel else None
+
+
 def manual_request(get, target):
     """수동 추천 요청 행 (테이블이 아직 없으면 None)"""
     try:

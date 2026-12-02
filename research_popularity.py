@@ -328,6 +328,12 @@ def publish(url, key, dry_run=False):
     if not ok:
         print(f"{target}회 {reason} — 저장·등록하지 않음")
         return None
+    # 뽑는 요일만 수요일 0시 KST 로 (2026-12-03 사용자 지시 · 계산 규칙은 그대로)
+    from research_release import draw_at_utc, POP_DRAW_H
+    wed = draw_at_utc(w["draw_date"], w["round"], POP_DRAW_H)
+    if wed and now < wed:
+        print(f"{target}회 비인기는 수요일 0시(KST)에 뽑음 — 저장·등록하지 않음")
+        return None
     sc = Scorer(data, prev, seed=SEED + target)
 
     off = get("research_results", {"select": "training_end_round,payload->sets", "research_type": "eq.final_recommendation",

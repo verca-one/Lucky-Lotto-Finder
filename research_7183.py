@@ -45,7 +45,8 @@ import research_review_worker as R
 VERSION = "a7183-1.1"   # 1.1 (1253회부터): 겹쳐 세기 걷어 냄 · 힘 = 성적(좁음 아님) · 이어받기 표
 RESULT_TYPE = "agent_7183"
 ROW_VERSION = "a7183"                     # 저장 행 키 (코드 버전이 올라가도 회차당 한 행을 유지)
-REG_ALGO, REG_VERSION = "hypothesis_track", "7183-1.0"   # 브리핑 ④ 자리 — 회차 검증 · 당첨확인이 이 버전을 먼저 고른다
+REG_ALGO, REG_VERSION = "hypothesis_track", "7183-1.1"   # 브리핑 ④ 자리 — 회차 검증 · 당첨확인이 이 버전을 먼저 고른다
+# 7183-1.1 (2026-12-03): 화요일 17시 KST 에 제미나이가 뽑는다(요일별 뽑기). 7183-1.0 = 월요일에 뽑던 예전 등록본 (기록으로 남음)
 # 늦은 제미나이 번호(--late-sets) 장부 버전 — '7183' 으로 시작하지 않게 해서 회차 검증(pick_reg) · 앱 당첨확인이 월요일 등록본을 그대로 고른다
 LATE_VERSION = "late-7183-1.0"
 # 제미나이가 못 답한 회차에 사람이 시켜 다른 AI 가 대신 쓴 답 (2026-11-26 사용자 지시 — 1252회만 Claude 대행).
@@ -919,9 +920,18 @@ def weekly(db, a):
                                       "order": "target_round.desc,created_at.desc", "limit": "6"})
     cur = next((x["payload"] for x in got if x["target_round"] == target), None)
     prev = next((x["payload"] for x in got if x["target_round"] == latest), None)
-    have_ai = bool(cur and cur.get("source") in AI_SOURCES) and not a.force
+    redraw = bool(getattr(a, "redraw", False))
+    if redraw and cur and cur.get("sets_status") == "registered" and cur.get("reg_version") == REG_VERSION:
+        print(f"{target}회 이미 {REG_VERSION} 로 다시 뽑아 등록됨 — 그대로")
+        redraw = False
+    have_ai = bool(cur and cur.get("source") in AI_SOURCES) and not a.force and not redraw
     manual = None if have_ai else manual_dream(target)
-    registered = bool(cur and cur.get("sets_status") == "registered")
+    registered = bool(cur and cur.get("sets_status") == "registered") and not redraw
+    # 요일별 뽑기 — ④ 는 화요일 17시 KST 부터 (다시 뽑기는 예외)
+    from research_release import draw_at_utc, A7183_DRAW_H
+    tue = draw_at_utc(dd, latest, A7183_DRAW_H)
+    draw_wait = bool(tue and now < tue and not registered and not redraw)
+    draw_note = f"{target}회 ④ 번호는 화요일 17시(KST)에 제미나이가 뽑습니다" if tue else None
     until = (cur or {}).get("quota_until")
     quota_wait = bool(until) and now < datetime.fromisoformat(until) and not a.force
     wait_note = f"제미나이 한도 초과 — {datetime.fromisoformat(until).astimezone(KST):%m/%d %H:%M}(KST) 이후 다시 시도" if quota_wait else None
@@ -982,6 +992,8 @@ def weekly(db, a):
         print(f"  {target}회 꿈은 대신 쓴 답 파일을 씀 ({by} · {model})")
     elif quota_wait:   # 한도가 풀릴 때까지 부르지 않는다 (번호 등록만 마저 한다)
         err = wait_note
+    elif draw_wait:    # 화요일 17시 전에는 제미나이를 부르지 않는다
+        err = draw_note
     elif ref_wait:     # ①③ 등록 뒤에 제미나이가 같이 보고 추리하게 (월요일 공개 뒤 REF_WAIT_H 시간까지)
         err = "참고 번호(① 공식 · ③ 구매예측) 등록 대기 — 등록되면 제미나이가 같이 보고 추리"
     elif os.environ.get("GEMINI_API_KEY"):
@@ -1022,6 +1034,8 @@ def weekly(db, a):
     else:
         from research_release import prediction_allowed
         ok, sets_note, _ = prediction_allowed(db.get, target, dd, latest)
+        if draw_wait:
+            ok, sets_note = False, draw_note
         if ok and not ai:   # 제미나이 추리 없이는 번호를 내지 않는다 — 마감 전까지 다음 실행에서 다시 (2026-12-01 사용자 지시)
             sets_status, sets_note = "waiting_ai", "제미나이 추리 대기 — 제미나이가 답해야 번호가 나옵니다 (판매 마감 전까지 다시 시도)"
         elif ok:
@@ -1151,6 +1165,8 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="이번 회차 흐름 전체 (저장 없음)")
     ap.add_argument("--publish", action="store_true", help="서버 전용 — research_results 에 저장")
     ap.add_argument("--force", action="store_true", help="이번 회차 꿈이 이미 있어도 다시")
+    ap.add_argument("--redraw", action="store_true",
+                    help="이미 등록된 회차를 제미나이가 다시 뽑아 새 버전(REG_VERSION)으로 등록 (수동 실행 때만 · 예전 등록본은 기록으로 남음)")
     ap.add_argument("--late-sets", action="store_true",
                     help="계산 번호로 등록된 회차에 제미나이 번호를 별도 기록으로 추가 (수동 실행 때만 · 월요일 번호는 그대로)")
     a = ap.parse_args()

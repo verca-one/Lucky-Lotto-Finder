@@ -19,6 +19,10 @@ on:
         description: '계산 번호로 등록된 회차에 제미나이 번호를 별도 기록으로 추가 (월요일 번호는 그대로)'
         type: boolean
         default: false
+      redraw:
+        description: '이미 등록된 회차를 제미나이가 다시 뽑아 새 버전으로 등록 (예전 등록본은 기록으로 남음)'
+        type: boolean
+        default: false
 
 concurrency:
   group: research-7183
@@ -41,4 +45,4 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python research_7183.py --publish ${{ inputs.late_sets && '--late-sets' || '' }}
+        run: python research_7183.py --publish ${{ inputs.late_sets && '--late-sets' || '' }} ${{ inputs.redraw && '--redraw' || '' }}

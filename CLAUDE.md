@@ -79,6 +79,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```
 
 - **사전 등록 장부** `research_predictions` (algorithm · version · target_round, 마감 전 등록 후 고정): `official_final fr-1.0`(①엔진) · `popularity_pick pop-1.0`(②비인기) · `purchase_prediction pp-0.x`(③구매예측) · `hypothesis_track ht-1.0`(④제미나이 가설). `ht-1.0-sat`(토요일 최종본)은 1251회까지의 과거 기록 — 새로 만들지 않는다.
+- **요일별 뽑기** (2026-12-03 사용자 지시): ④ 제미나이(7183, `7183-1.1`)는 화요일 17시 KST · ② 비인기는 수요일 0시 KST 에 뽑아 그때 사전 등록 (`research_release.draw_at_utc` · `A7183_DRAW_H` · `POP_DRAW_H` ↔ 앱 `popularityAtUtc`). ① · ③ 은 월요일 그대로. 비인기는 뽑는 요일만 바꿈(규칙 · 시드 그대로라 번호는 같음).
 - **추천번호는 월요일 최초 생성본으로 확정** (2026-11-25 사용자 정책): 토요일에 다시 뽑거나 덮어쓰지 않는다. 주중에 생긴 가설 · 복기 규칙은 다음 회차부터. 다시 만들어야 하면 덮어쓰지 말고 별도 버전으로 저장. 알고리즘은 확률이 높아진다는 근거 없이 바꾸지 않는다(진단 먼저 → 승인 후 수정).
 - **회차 흐름(KST)**: 토 20:35 추첨 → 당첨번호·판매점 수집 → 월 0시 다음 회차 번호 공개(`research_release.RELEASE_DAYS = 2`, 앱 `RecommendRelease`) → 매일 17시 전략 (토 08:00 에는 가설 공장 · 판매점 가설 · 복기만 최신으로, 번호는 그대로).
 - **워크플로 역할**
