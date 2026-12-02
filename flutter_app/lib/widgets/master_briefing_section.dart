@@ -84,7 +84,7 @@ class _MasterBriefingSectionState extends State<MasterBriefingSection> {
         // 고정 영역: ① 공식 · ② 비인기 · ③ 구매예측 · ④ Number 엔진(연구용) · ⑤ 무작위 대조군(비교 기준) · ⑥ 명당
         // 회차 검증도 같은 번호로 같은 세트를 채점한다 (뒤에서 따로 채점하는 영역 없음)
         final open = b.numbersReleased;
-        final wait = '${b.targetRound}회 번호는 ${b.release?.releaseLabel ?? '월요일 0시'}에 공개됩니다 (수동 추천으로 먼저 받을 수 있음).';
+        final popOpen = b.release?.popularityOpen(DateTime.now().toUtc()) ?? true;
         return KeyedSubtree(key: ValueKey('briefing_gen_$_gen'), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Container(width: 4, height: 20, decoration: BoxDecoration(color: _purple, borderRadius: BorderRadius.circular(2))),
@@ -118,8 +118,9 @@ class _MasterBriefingSectionState extends State<MasterBriefingSection> {
             color: const Color(0xFFD84315),
             children: [
               WeeklyCheckCard(key: ValueKey('weekly_${b.targetRound}'), target: b.targetRound),
-              if (!open)
-                _areaPlaceholder('2', '${b.targetRound}회 비인기 추천조합', kPopularityColor, wait)
+              if (!open || !popOpen)
+                _areaPlaceholder('2', '${b.targetRound}회 비인기 추천조합', kPopularityColor,
+                    '${b.targetRound}회 비인기 번호는 ${b.release?.popularityLabel ?? '수요일 0시'}에 공개됩니다.')
               else if (b.popularity == null)
                 _areaPlaceholder('2', '${b.targetRound}회 비인기 추천조합', kPopularityColor, '저장본 없음 (당첨자 수 수집 후 서버가 만듭니다)')
               else
@@ -305,7 +306,8 @@ class MasterBriefingCompact extends StatelessWidget {
         }
         // 사는 번호만 (2026-12-01): ④ 제미나이(7183 등록본) · ② 비인기 — 각 첫 세트
         final open = b.numbersReleased;
-        final pop = open && b.popularity?.picks.isNotEmpty == true ? b.popularity!.picks.first.set : null;
+        final popOpen = b.release?.popularityOpen(DateTime.now().toUtc()) ?? true;   // ② 비인기는 수요일 0시부터
+        final pop = open && popOpen && b.popularity?.picks.isNotEmpty == true ? b.popularity!.picks.first.set : null;
         Widget line(String label, List<int>? nums, Color c) => Padding(
               padding: const EdgeInsets.only(bottom: 4),
               child: Row(children: [

@@ -18,6 +18,17 @@ class ReleaseState {
   final bool released;
   const ReleaseState(this.target, this.releaseAtUtc, this.manualAt, this.released, {this.requestStatus});
 
+  /// ② 비인기 번호는 수요일 0시 KST 에 보여 준다 (2026-12-02 사용자 지시 — 그 전엔 번호를 주지 않음 · 수동 추천과 무관)
+  /// 서버 등록 · 채점은 그대로, 앱 화면에서만 기다림
+  DateTime? get popularityAtUtc => releaseAtUtc?.add(const Duration(days: 2));
+  bool popularityOpen(DateTime nowUtc) => popularityAtUtc == null || !nowUtc.toUtc().isBefore(popularityAtUtc!);
+  String get popularityLabel {
+    final r = popularityAtUtc;
+    if (r == null) return '수요일 0시';
+    final k = r.add(const Duration(hours: 9));
+    return '${k.month}/${k.day}(수) 0시';
+  }
+
   /// '10/21(월) 0시'
   String get releaseLabel {
     final r = releaseAtUtc;

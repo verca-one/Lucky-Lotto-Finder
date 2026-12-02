@@ -83,4 +83,13 @@ void main() {
     expect(find.byKey(const ValueKey('engine_start_now')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
+
+  test('② 비인기는 수요일 0시 KST 부터 (월요일 공개 + 2일, 수동 추천과 무관)', () {
+    final at = RecommendRelease.releaseAtUtc('2026-11-28');   // 토 추첨 → 월 11/30 0시 KST
+    final st = ReleaseState(1254, at, DateTime.utc(2026, 11, 30), true);
+    expect(st.popularityLabel, '12/2(수) 0시');
+    expect(st.popularityOpen(DateTime.utc(2026, 12, 1, 14, 59)), isFalse);   // 화 23:59 KST
+    expect(st.popularityOpen(DateTime.utc(2026, 12, 1, 15)), isTrue);        // 수 0시 KST
+    expect(const ReleaseState(1, null, null, true).popularityOpen(DateTime.utc(2026)), isTrue);
+  });
 }
