@@ -1,5 +1,8 @@
 // 연금 · 스피또 지방장 (ax-1.0) — 시·군·구 지방장이 복권마다 따로 낸 TOP5 · 최근 성적 (연구소 연금 연구 · 스피또 연구 화면)
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -25,6 +28,8 @@ class AgentExtraRegion {
         (j['back_hits'] as num?)?.toInt() ?? 0, (j['back_events'] as num?)?.toInt() ?? 0,
       );
   String get label => id.replaceAll('|', ' ');
+  String get sido => id.split('|').first;
+  String get sigungu => id.contains('|') ? id.substring(id.indexOf('|') + 1).replaceAll('|', ' ') : id;
 }
 
 /// 한 복권(연금 또는 스피또 게임 하나)의 지방장 결과
@@ -86,12 +91,43 @@ AgentExtraRegion? defaultRegion(List<AgentExtraRegion> regions, List<String> fav
   return null;
 }
 
+/// 판매점 주소 → 지방장 지역 (순수 함수). '경기도 부천시 소사구 …' → 경기|부천시 소사구 → 경기|부천시 순으로 찾음
+AgentExtraRegion? regionFromAddress(List<AgentExtraRegion> regions, String address) {
+  final w = address.trim().split(RegExp(r'\s+'));
+  if (w.length < 2) return null;
+  final d = w[0];
+  final sido = d.length >= 4 && RegExp(r'^(충청|전라|경상)').hasMatch(d) ? '${d[0]}${d[2]}' : d.substring(0, math.min(2, d.length));
+  final ids = {for (final r in regions) r.id.replaceAll(RegExp(r'[\s|]'), ''): r};
+  for (final k in [if (w.length > 2) '$sido${w[1]}${w[2]}', '$sido${w[1]}']) {
+    if (ids[k] != null) return ids[k];
+  }
+  return null;
+}
+
+/// 내 위치 → 가장 가까운 판매점(좌표 있는 곳)의 주소
+Future<String?> nearestStoreAddress() async {
+  var perm = await Geolocator.checkPermission();
+  if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
+  if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) throw '위치 권한이 없습니다';
+  final p = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.medium, timeLimit: const Duration(seconds: 12));
+  for (final r in const [0.02, 0.08, 0.3]) {   // 가까운 범위부터 넓혀 감 (도 단위 약 2 · 9 · 33km)
+    final rows = await Supabase.instance.client.from('lottery_stores').select('address,latitude,longitude')
+        .gte('latitude', p.latitude - r).lte('latitude', p.latitude + r)
+        .gte('longitude', p.longitude - r).lte('longitude', p.longitude + r).limit(300);
+    double dist(Map m) => math.pow((m['latitude'] as num) - p.latitude, 2) + math.pow((m['longitude'] as num) - p.longitude, 2) as double;
+    final l = [for (final m in rows) if (m['latitude'] != null && m['longitude'] != null) m]..sort((a, b) => dist(a).compareTo(dist(b)));
+    if (l.isNotEmpty) return '${l.first['address'] ?? ''}';
+  }
+  return null;
+}
+
 /// 지방장 영역 — lottery: 'pension' | 'speetto'
 class AgentExtraSection extends StatefulWidget {
   final String lottery;
   final Color color;
   final Future<AgentExtraData?> Function()? loader;
-  const AgentExtraSection({super.key, required this.lottery, required this.color, this.loader});
+  final Future<String?> Function()? locate;   // 테스트에서 바꿔 끼움 (기본: 내 위치 → 가까운 판매점 주소)
+  const AgentExtraSection({super.key, required this.lottery, required this.color, this.loader, this.locate});
   @override
   State<AgentExtraSection> createState() => _AgentExtraSectionState();
 }
@@ -168,6 +204,33 @@ class _AgentExtraSectionState extends State<AgentExtraSection> {
     );
   }
 
+  bool _locating = false;
+
+  Future<void> _myRegion(AgentExtraBoard b) async {
+    setState(() => _locating = true);
+    String msg;
+    try {
+      final addr = await (widget.locate ?? nearestStoreAddress)();
+      final r = addr == null ? null : regionFromAddress(b.regions, addr);
+      if (r != null) {
+        _choose(b, r.id);
+        msg = '내 위치: ${r.label}';
+      } else {
+        msg = addr == null ? '근처 판매점을 찾지 못했습니다' : '내 위치(${addr.split(' ').take(2).join(' ')})의 지방장 기록이 없습니다';
+      }
+    } catch (e) {
+      msg = '내 위치를 확인하지 못했습니다: $e';
+    }
+    if (!mounted) return;
+    setState(() => _locating = false);
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  void _choose(AgentExtraBoard b, String id) {
+    setState(() => _pick[b.title] = id);
+    SharedPreferences.getInstance().then((p) => p.setString(_prefKey(b.title), id));
+  }
+
   Widget _board(AgentExtraBoard b) {
     if (b.status != 'ok' || b.regions.isEmpty) {
       return Padding(
@@ -189,19 +252,46 @@ class _AgentExtraSectionState extends State<AgentExtraSection> {
         Text('전체 성적: 지역 1·2등 ${b.backEvents}건 중 ${b.backHits}건이 그 지역 TOP5 안 ($rate%)',
             style: TextStyle(fontSize: 10.5, color: Colors.grey.shade700)),
         const SizedBox(height: 6),
-        DropdownButton<String>(
-          key: ValueKey('agent_extra_pick_${b.title}'),
-          isExpanded: true,
-          value: sel.id,
-          items: [
-            for (final r in b.regions)
-              DropdownMenuItem(value: r.id, child: Text('${r.label} · 기록 ${r.events}건 · 판매점 ${r.stores}곳', style: const TextStyle(fontSize: 12.5))),
-          ],
-          onChanged: (v) {
-            setState(() => _pick[b.title] = v ?? sel.id);
-            SharedPreferences.getInstance().then((p) => p.setString(_prefKey(b.title), v ?? sel.id));
-          },
-        ),
+        // 도 → 시·군·구 두 단계로 고른다 (2026-12-02 사용자 지시 — '경기 부천시'를 한 목록에 다 늘어놓지 않음)
+        Row(children: [
+          // 내 위치 → 가까운 판매점 주소로 내 시·군·구 지방장 (2026-12-02 사용자 지시)
+          OutlinedButton.icon(
+            key: ValueKey('agent_extra_here_${b.title}'),
+            onPressed: _locating ? null : () => _myRegion(b),
+            style: OutlinedButton.styleFrom(foregroundColor: widget.color, visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 8)),
+            icon: _locating
+                ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.my_location_rounded, size: 16),
+            label: const Text('내 위치', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+          ),
+          const SizedBox(width: 8),
+          DropdownButton<String>(
+            key: ValueKey('agent_extra_sido_${b.title}'),
+            value: sel.sido,
+            items: [
+              for (final d in {for (final r in b.regions) r.sido})
+                DropdownMenuItem(value: d, child: Text(d, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700))),
+            ],
+            onChanged: (d) {
+              if (d == null || d == sel.sido) return;
+              _choose(b, b.regions.firstWhere((r) => r.sido == d).id);   // 그 도에서 기록 많은 곳 먼저
+            },
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: DropdownButton<String>(
+              key: ValueKey('agent_extra_pick_${b.title}'),
+              isExpanded: true,
+              value: sel.id,
+              items: [
+                for (final r in b.regions.where((r) => r.sido == sel.sido))
+                  DropdownMenuItem(value: r.id, child: Text('${r.sigungu} · 기록 ${r.events}건 · 판매점 ${r.stores}곳', style: const TextStyle(fontSize: 12.5))),
+              ],
+              onChanged: (v) => _choose(b, v ?? sel.id),
+            ),
+          ),
+        ]),
         Text('지금 보는 곳: $why', key: ValueKey('agent_extra_why_${b.title}'), style: TextStyle(fontSize: 10.5, color: Colors.grey.shade700)),
         Text('이 지방장 성적: 지역 1·2등 ${sel.backEvents}건 중 ${sel.backHits}건 TOP5 안',
             style: TextStyle(fontSize: 10.5, color: Colors.grey.shade700)),
