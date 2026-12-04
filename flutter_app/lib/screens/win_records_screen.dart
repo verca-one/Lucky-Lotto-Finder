@@ -22,6 +22,7 @@ class WinEntry {
 List<WinEntry> winEntries(List<PurchaseRecord> records, Map<int, LottoWinningNumber?> wins) {
   final out = <WinEntry>[];
   for (final r in records) {
+    if (r.isPension) continue; // shortcut: 연금 당첨은 구매한 번호 목록에만 표시, 당첨기록 탭에도 필요하면 연금 당첨번호로 따로 계산
     final w = wins[r.round];
     if (w == null) continue;
     final games = [

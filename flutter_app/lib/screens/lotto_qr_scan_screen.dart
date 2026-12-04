@@ -25,10 +25,12 @@ class _LottoQrScanScreenState extends State<LottoQrScanScreen> {
   void _onDetect(BarcodeCapture c) {
     if (_done) return;
     for (final b in c.barcodes) {
-      final r = parseLottoQr(b.rawValue ?? '');
-      if (r != null) {
+      final raw = b.rawValue ?? '';
+      final r = parseLottoQr(raw);
+      final p = r == null ? parsePensionQr(raw) : null;
+      if (r != null || p != null) {
         _done = true;
-        Navigator.pop(context, r);
+        Navigator.pop(context, r != null ? (r.$1, r.$2, false) : (p!.$1, p.$2, true)); // (회차, 게임들, 연금?)
         return;
       }
     }
@@ -45,7 +47,7 @@ class _LottoQrScanScreenState extends State<LottoQrScanScreen> {
       _warnedAt = now;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('로또 6/45 용지의 QR이 아닙니다'), duration: Duration(seconds: 2)));
+        ..showSnackBar(const SnackBar(content: Text('로또 · 연금 용지의 QR이 아닙니다'), duration: Duration(seconds: 2)));
     }
   }
 
@@ -55,7 +57,7 @@ class _LottoQrScanScreenState extends State<LottoQrScanScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('로또가 아닌 복권 QR'),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('연금복권 저장을 준비 중입니다. 아래 글자를 복사해서 알려 주세요.'),
+          const Text('아직 저장하지 못하는 용지입니다. 아래 글자를 복사해서 알려 주세요.'),
           const SizedBox(height: 10),
           SelectableText(raw, key: const ValueKey('qr_raw_text'), style: const TextStyle(fontSize: 12)),
         ]),
@@ -78,7 +80,7 @@ class _LottoQrScanScreenState extends State<LottoQrScanScreen> {
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: Colors.black,
         appBar: AppBar(
-          title: const Text('로또 용지 QR 찍기', style: TextStyle(fontWeight: FontWeight.w800)),
+          title: const Text('로또 · 연금 용지 QR 찍기', style: TextStyle(fontWeight: FontWeight.w800)),
           backgroundColor: Colors.black,
           foregroundColor: Colors.white,
         ),

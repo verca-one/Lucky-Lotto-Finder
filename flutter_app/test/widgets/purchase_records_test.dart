@@ -1,6 +1,7 @@
 // 나의 번호 › 구입 기록 — 로또 용지 QR 해석 · 저장/삭제 · 추첨 뒤 자동 당첨 확인
 import 'package:flutter/material.dart';
 import 'package:flutter_app/models/lotto_winning_number.dart';
+import 'package:flutter_app/models/pension_winning_number.dart';
 import 'package:flutter_app/screens/purchase_record_screen.dart';
 import 'package:flutter_app/services/purchase_records.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +17,40 @@ void main() {
     ]); // 두 번째 게임(45 중복)과 뒤 일련번호(n000…)는 게임으로 안 봄
     expect(parseLottoQr('https://example.com/?x=1'), isNull);
     expect(parseLottoQr('http://m.dhlottery.co.kr/?v=1251'), isNull);
+  });
+
+  test('연금 QR 해석 · 등수', () {
+    final r = parsePensionQr('http://qr.dhlottery.co.kr/?v=pd1203451s693782')!;
+    expect(r.$1, 345);
+    expect(r.$2, [[1, 6, 9, 3, 7, 8, 2]]);
+    expect(parsePensionQr('http://qr.dhlottery.co.kr/?v=pd1203451s693782q2s111111')!.$2.length, 2);
+    expect(parsePensionQr('http://m.dhlottery.co.kr/?v=1251m010203040506'), isNull);
+    expect(parseLottoQr('http://qr.dhlottery.co.kr/?v=pd1203451s693782'), isNull); // 연금을 로또로 잘못 읽지 않음
+    final w = PensionWinningNumber(drawDate: '', round: 345, winningGroup: 1, winningNumber: '693782', bonusNumber: '111111');
+    expect(pensionRank([1, 6, 9, 3, 7, 8, 2], w), 1);
+    expect(pensionRank([3, 6, 9, 3, 7, 8, 2], w), 2);
+    expect(pensionRank([3, 0, 9, 3, 7, 8, 2], w), 3);
+    expect(pensionRank([3, 0, 0, 0, 0, 0, 2], w), 7);
+    expect(pensionRank([3, 0, 0, 0, 0, 0, 0], w), isNull);
+    expect(pensionRank([5, 1, 1, 1, 1, 1, 1], w), 8);
+  });
+
+  testWidgets('연금 기록 — 연금 당첨번호로 등수 · 축하 표시', (t) async {
+    bool? won;
+    final records = [
+      PurchaseRecord(id: 'p', storeCode: '', storeName: '', round: 345, kind: 'pension',
+          games: const [[1, 6, 9, 3, 7, 8, 2]], createdAt: DateTime(2026, 12, 5)),
+    ];
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: PurchaseRecordsSection(
+      loader: () async => records,
+      winLoader: (_) async => null,
+      pensionWinLoader: (r) async => PensionWinningNumber(drawDate: '', round: 345, winningGroup: 2, winningNumber: '000082', bonusNumber: '999999'),
+      onWin: (v) => won = v,
+    )))));
+    await t.pumpAndSettle();
+    expect(find.text('연금 345회'), findsOneWidget);
+    expect(find.text('🎉 축하합니다! 연금 6등 당첨!'), findsOneWidget); // 끝 2자리 82
+    expect(won, isTrue);
   });
 
   test('QR 해석 — 정렬해서 저장', () {

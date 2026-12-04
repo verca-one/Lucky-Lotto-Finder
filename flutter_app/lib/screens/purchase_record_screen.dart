@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/lottery_store.dart';
 import '../models/lotto_winning_number.dart';
+import '../models/pension_winning_number.dart';
 import '../services/favorites_notifier.dart';
 import '../services/purchase_records.dart';
 import '../services/research/briefing_hit_check.dart' show lottoRank;
@@ -18,6 +19,7 @@ import '../widgets/winning_number_boxes.dart' show numberBall, lottoRangeColor;
 import 'lotto_qr_scan_screen.dart';
 
 const _c = Color(0xFF1565C0);
+const _pc = Color(0xFF6A1B9A); // 연금
 
 /// 한 줄 자동 채우기 — 고른 번호는 그대로, 빈 칸은 겹치지 않는 1~45 (반자동 · 모두 비면 자동), 정렬 (순수 함수)
 List<int> autoFill(List<int?> row, [Random? rnd]) {
@@ -192,8 +194,9 @@ class _PurchaseRecordScreenState extends State<PurchaseRecordScreen> {
   }
 
   Future<void> _scan() async {
-    final r = await Navigator.push<(int, List<List<int>>)>(context, MaterialPageRoute(builder: (_) => const LottoQrScanScreen()));
+    final r = await Navigator.push<(int, List<List<int>>, bool)>(context, MaterialPageRoute(builder: (_) => const LottoQrScanScreen()));
     if (r == null || !mounted) return;
+    if (r.$3) return _savePension(r.$1, r.$2);
     setState(() {
       _round = r.$1;
       _games
@@ -265,6 +268,19 @@ class _PurchaseRecordScreenState extends State<PurchaseRecordScreen> {
   Future<void> _pickStore() async {
     final s = await showStorePicker(context);
     if (s != null && mounted) setState(() => _store = s);
+  }
+
+  /// 연금 용지 — 고칠 것 없이 바로 따로 저장 (판매점을 골라 둔 채 찍었으면 그 판매점)
+  Future<void> _savePension(int round, List<List<int>> games) async {
+    final s = _store;
+    await PurchaseRecords.add(PurchaseRecord(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      storeCode: s?.dhlotteryCode ?? '', storeName: s?.storeName ?? '', storeAddress: s?.address ?? '',
+      round: round, games: games, createdAt: DateTime.now(), kind: 'pension',
+    ));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('연금 $round회 · ${games.length}장 기록했습니다')));
+    Navigator.pop(context, true);
   }
 
   Future<void> _save() async {
@@ -702,10 +718,11 @@ class _StorePickerState extends State<_StorePicker> {
 class PurchaseRecordsSection extends StatefulWidget {
   final Future<List<PurchaseRecord>> Function()? loader;
   final Future<LottoWinningNumber?> Function(int round)? winLoader;
+  final Future<PensionWinningNumber?> Function(int round)? pensionWinLoader;
   final ValueChanged<bool>? onWin; // 최근 추첨 회차에 당첨된 기록이 있으면 true
   final bool Function(PurchaseRecord)? where; // 이 기록만 보여 줌 (즐겨찾기: 판매점별로 나눔)
   final bool listOnly; // 판매점 카드 안 — 제목 · 버튼 없이 목록만, 없으면 아무것도 안 그림
-  const PurchaseRecordsSection({super.key, this.loader, this.winLoader, this.onWin, this.where, this.listOnly = false});
+  const PurchaseRecordsSection({super.key, this.loader, this.winLoader, this.pensionWinLoader, this.onWin, this.where, this.listOnly = false});
   @override
   State<PurchaseRecordsSection> createState() => _PurchaseRecordsSectionState();
 }
@@ -713,6 +730,7 @@ class PurchaseRecordsSection extends StatefulWidget {
 class _PurchaseRecordsSectionState extends State<PurchaseRecordsSection> {
   List<PurchaseRecord>? _records;
   final _wins = <int, LottoWinningNumber?>{};
+  final _pwins = <int, PensionWinningNumber?>{}; // 연금 회차 → 당첨번호
 
   @override
   void initState() {
@@ -723,26 +741,43 @@ class _PurchaseRecordsSectionState extends State<PurchaseRecordsSection> {
   Future<void> _load() async {
     final all = await (widget.loader ?? PurchaseRecords.load)();
     final r = widget.where == null ? all : all.where(widget.where!).toList();
-    for (final round in {for (final x in r) x.round}) {
+    for (final round in {for (final x in r) if (!x.isPension) x.round}) {
       if (_wins[round] != null) continue;
       try {
         _wins[round] = await (widget.winLoader ?? SupabaseService.getWinningNumbersForRound)(round);
       } catch (_) {}
     }
+    for (final round in {for (final x in r) if (x.isPension) x.round}) {
+      if (_pwins[round] != null) continue;
+      try {
+        _pwins[round] = await (widget.pensionWinLoader ?? SupabaseService.getPensionWinningForRound)(round);
+      } catch (_) {}
+    }
     if (!mounted) return;
     setState(() => _records = r);
-    final drawn = [for (final x in r) if (_wins[x.round] != null) x.round];
-    final last = drawn.isEmpty ? null : drawn.reduce(max);
-    widget.onWin?.call(r.any((x) => x.round == last && _bestRank(x) != null));
+    // 로또 · 연금 각각 가장 최근 추첨 회차에 당첨이 있으면
+    bool won(bool pension) {
+      final drawn = [for (final x in r) if (x.isPension == pension && _drawn(x)) x.round];
+      final last = drawn.isEmpty ? null : drawn.reduce(max);
+      return r.any((x) => x.isPension == pension && x.round == last && _bestRank(x) != null);
+    }
+    widget.onWin?.call(won(false) || won(true));
   }
 
-  int? _bestRank(PurchaseRecord r) {
+  bool _drawn(PurchaseRecord r) => r.isPension ? _pwins[r.round] != null : _wins[r.round] != null;
+
+  int? _rank(PurchaseRecord r, List<int> g) {
+    if (r.isPension) {
+      final p = _pwins[r.round];
+      return p == null ? null : pensionRank(g, p);
+    }
     final w = _wins[r.round];
-    if (w == null) return null;
-    return [for (final g in r.games) lottoRank(g, w.numbers, w.bonusNumber)]
-        .whereType<int>()
-        .fold<int?>(null, (a, b) => a == null || b < a ? b : a);
+    return w == null ? null : lottoRank(g, w.numbers, w.bonusNumber);
   }
+
+  int? _bestRank(PurchaseRecord r) => [for (final g in r.games) _rank(r, g)]
+      .whereType<int>()
+      .fold<int?>(null, (a, b) => a == null || pensionOrder(b) < pensionOrder(a) ? b : a);
 
   Future<void> _add({bool manual = false}) async {
     if (await openPurchaseRecord(context, manual: manual)) _load();
@@ -767,15 +802,16 @@ class _PurchaseRecordsSectionState extends State<PurchaseRecordsSection> {
 
   Widget _card(PurchaseRecord r) {
     final w = _wins[r.round];
-    final ranks = [for (final g in r.games) w == null ? null : lottoRank(g, w.numbers, w.bonusNumber)];
-    final best = ranks.whereType<int>().fold<int?>(null, (a, b) => a == null || b < a ? b : a);
+    final p = _pwins[r.round];
+    final ranks = [for (final g in r.games) _rank(r, g)];
+    final best = _bestRank(r);
     final (String status, Color sc) = r.games.isEmpty
         ? ('번호 없이 판매점만 기록', Colors.blueGrey)
-        : w == null
+        : !_drawn(r)
         ? ('추첨 전 · 당첨번호 나오면 자동 확인', Colors.blueGrey)
         : best == null
         ? ('낙첨', Colors.grey.shade600)
-        : ('🎉 축하합니다! $best등 당첨!', const Color(0xFFB8860B));
+        : ('🎉 축하합니다! ${r.isPension ? '연금 ' : ''}${pensionRankLabel(best)} 당첨!', const Color(0xFFB8860B));
     return Container(
       key: ValueKey('purchase_${r.id}'),
       margin: const EdgeInsets.only(bottom: 8),
@@ -792,8 +828,8 @@ class _PurchaseRecordsSectionState extends State<PurchaseRecordsSection> {
           Row(
             children: [
               Text(
-                '${r.round}회',
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: _c),
+                '${r.isPension ? '연금 ' : ''}${r.round}회',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: r.isPension ? _pc : _c),
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -804,7 +840,7 @@ class _PurchaseRecordsSectionState extends State<PurchaseRecordsSection> {
                   style: TextStyle(fontWeight: FontWeight.w800, color: r.storeName.isEmpty ? Colors.grey.shade600 : null),
                 ),
               ),
-              if (r.storeCode.isNotEmpty && r.games.length < 5)
+              if (!r.isPension && r.storeCode.isNotEmpty && r.games.length < 5)
                 IconButton(
                   key: ValueKey('purchase_add_qr_${r.id}'),
                   tooltip: 'QR로 번호 넣기',
@@ -814,7 +850,7 @@ class _PurchaseRecordsSectionState extends State<PurchaseRecordsSection> {
                   },
                   icon: const Icon(Icons.qr_code_scanner_rounded, size: 20, color: _c),
                 ),
-              if (r.storeCode.isNotEmpty && r.games.length < 5)
+              if (!r.isPension && r.storeCode.isNotEmpty && r.games.length < 5)
                 TextButton(
                   key: ValueKey('purchase_add_numbers_${r.id}'),
                   style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
@@ -836,6 +872,9 @@ class _PurchaseRecordsSectionState extends State<PurchaseRecordsSection> {
             style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: sc),
           ),
           const SizedBox(height: 6),
+          if (r.isPension)
+            for (final (i, g) in r.games.indexed) _pensionRow(g, p, ranks[i])
+          else
           for (final (i, g) in r.games.indexed)
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
@@ -872,6 +911,40 @@ class _PurchaseRecordsSectionState extends State<PurchaseRecordsSection> {
             ),
         ],
       ),
+    );
+  }
+
+  /// 연금 한 장 — '1조 6 9 3 7 8 2', 추첨 뒤엔 맞은 끝자리만 진하게
+  Widget _pensionRow(List<int> g, PensionWinningNumber? p, int? rank) {
+    final d = g.sublist(1);
+    var tail = 0; // 끝에서부터 맞은 자리 수
+    if (p != null) {
+      while (tail < 6 && '${d[5 - tail]}' == p.winningNumber[5 - tail]) {
+        tail++;
+      }
+    }
+    final all = rank == 1 || rank == 2 || rank == 8;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(children: [
+        Opacity(
+          opacity: p == null || rank == 1 || rank == 8 ? 1 : 0.28,
+          child: numberBall('${g[0]}조', _pc, size: 34, fontSize: 11),
+        ),
+        const SizedBox(width: 6),
+        for (final (i, n) in d.indexed)
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: Opacity(
+              opacity: p == null || all || i >= 6 - tail ? 1 : 0.28,
+              child: numberBall('$n', Colors.blueGrey.shade600, size: 28, fontSize: 12),
+            ),
+          ),
+        const Spacer(),
+        if (p != null)
+          Text(rank == null ? '낙첨' : pensionRankLabel(rank),
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: rank == null ? Colors.grey : const Color(0xFFD84315))),
+      ]),
     );
   }
 
