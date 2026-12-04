@@ -1,5 +1,6 @@
 // 로또 용지 QR 찍기 — 카메라로 QR 글자만 읽어 (회차, 게임들)로 돌려준다. 동행복권 사이트에는 접속하지 않는다.
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../services/purchase_records.dart';
@@ -31,6 +32,13 @@ class _LottoQrScanScreenState extends State<LottoQrScanScreen> {
         return;
       }
     }
+    // 연금 등 다른 복권 용지 QR — 글자 모양을 확인하려고 그대로 보여 줌 (연금 QR 저장을 만들기 전 단계, 2026-12-05)
+    final other = c.barcodes.map((b) => b.rawValue ?? '').firstWhere((v) => v.contains('dhlottery'), orElse: () => '');
+    if (other.isNotEmpty) {
+      _done = true;
+      _showRaw(other);
+      return;
+    }
     // 다른 QR — 2초에 한 번만 안내
     final now = DateTime.now();
     if (_warnedAt == null || now.difference(_warnedAt!) > const Duration(seconds: 2)) {
@@ -39,6 +47,31 @@ class _LottoQrScanScreenState extends State<LottoQrScanScreen> {
         ..hideCurrentSnackBar()
         ..showSnackBar(const SnackBar(content: Text('로또 6/45 용지의 QR이 아닙니다'), duration: Duration(seconds: 2)));
     }
+  }
+
+  Future<void> _showRaw(String raw) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('로또가 아닌 복권 QR'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('연금복권 저장을 준비 중입니다. 아래 글자를 복사해서 알려 주세요.'),
+          const SizedBox(height: 10),
+          SelectableText(raw, key: const ValueKey('qr_raw_text'), style: const TextStyle(fontSize: 12)),
+        ]),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: raw));
+              if (ctx.mounted) Navigator.pop(ctx);
+            },
+            child: const Text('복사'),
+          ),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('닫기')),
+        ],
+      ),
+    );
+    if (mounted) _done = false;
   }
 
   @override
