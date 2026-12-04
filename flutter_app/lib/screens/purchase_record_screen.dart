@@ -71,6 +71,7 @@ class PurchaseRecordScreen extends StatefulWidget {
 
 class _PurchaseRecordScreenState extends State<PurchaseRecordScreen> {
   LotteryStore? _store;
+  late bool _manual = widget.manual; // 탭: 0 = QR · 판매점, 1 = 직접 입력 (2026-12-05 목록 머리의 [직접 입력] 버튼을 탭으로)
   int? _round;
   final _games = <List<int>>[];
   // 직접 입력 — A~E 다섯 줄 × 6칸 (1~45 드롭다운). 안 고른 칸은 저장할 때 자동(반자동 · 빈 줄은 자동), 줄 안 중복이면 저장 막음
@@ -284,7 +285,7 @@ class _PurchaseRecordScreenState extends State<PurchaseRecordScreen> {
   }
 
   Future<void> _save() async {
-    final games = widget.manual ? _manualGames() : _games; // 직접 입력은 여기서 빈 칸 자동
+    final games = _manual ? _manualGames() : _games; // 직접 입력은 여기서 빈 칸 자동
     final s = _store;
     final e = widget.existing;
     if (e != null) await PurchaseRecords.remove(e.id); // 번호 추가 — 같은 기록을 고침 (id · 기록 시각 유지)
@@ -333,21 +334,35 @@ class _PurchaseRecordScreenState extends State<PurchaseRecordScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final n = widget.manual ? 5 : _games.length;
+    final n = _manual ? 5 : _games.length;
     // 구입 기록은 판매점만 골라도(번호 없이) · 번호만 넣어도(판매점 없이, 2026-12-05) 저장
-    final ok = _round != null && (widget.manual ? !_manualBad : (_store != null || _games.isNotEmpty));
+    final ok = _round != null && (_manual ? !_manualBad : (_store != null || _games.isNotEmpty));
     // 직접 입력: 줄마다 이미 저장됐을 수 있으니 뒤로 가도 저장했으면 true (부른 화면이 목록을 다시 읽게)
-    return PopScope(
-      canPop: !widget.manual,
+    return DefaultTabController(
+      length: 2,
+      initialIndex: widget.manual ? 1 : 0,
+      child: PopScope(
+      canPop: !_manual,
       onPopInvokedWithResult: (did, _) {
         if (!did) Navigator.pop(context, _manualId != null);
       },
       child: Scaffold(
       appBar: AppBar(
-        title: Text(widget.manual ? (_store == null ? '번호 직접 입력' : '직접 입력 · ${_store!.storeName}') : widget.existing != null ? '번호 추가' : '구입 기록',
+        title: Text(_manual ? (_store == null ? '번호 직접 입력' : '직접 입력 · ${_store!.storeName}') : widget.existing != null ? '번호 추가' : '구입 기록',
             style: const TextStyle(fontWeight: FontWeight.w800)),
-        backgroundColor: widget.manual ? kManualColor : _c,
+        backgroundColor: _manual ? kManualColor : _c,
         foregroundColor: Colors.white,
+        bottom: widget.existing != null
+            ? null
+            : TabBar(
+                key: const ValueKey('purchase_tabs'),
+                onTap: (i) => setState(() => _manual = i == 1),
+                labelColor: Colors.white,
+                unselectedLabelColor: Colors.white70,
+                indicatorColor: Colors.white,
+                labelStyle: const TextStyle(fontWeight: FontWeight.w900),
+                tabs: const [Tab(text: 'QR · 판매점'), Tab(key: ValueKey('purchase_tab_manual'), text: '직접 입력')],
+              ),
       ),
       bottomNavigationBar: SafeArea(
         child: Padding(
@@ -355,16 +370,16 @@ class _PurchaseRecordScreenState extends State<PurchaseRecordScreen> {
           child: FilledButton(
             key: const ValueKey('purchase_save'),
             style: FilledButton.styleFrom(
-              backgroundColor: widget.manual ? kManualColor : _c,
+              backgroundColor: _manual ? kManualColor : _c,
               padding: const EdgeInsets.symmetric(vertical: 14),
             ),
-            onPressed: ok ? (widget.manual ? _finishManual : _save) : null,
+            onPressed: ok ? (_manual ? _finishManual : _save) : null,
             child: Text(
               ok
-                  ? widget.manual
+                  ? _manual
                       ? '완료 — 저장 ${_savedGame.length}게임${List.generate(_texts.length, _rowCanSave).contains(true) ? ' · 안 누른 줄도 저장' : ''}'
                       : '저장 — $_round회 ${n == 0 ? '판매점만 (번호 없이)' : '$n게임${_store == null ? ' (판매점 없이)' : ''}'}'
-                  : widget.manual
+                  : _manual
                   ? '빨간 줄의 번호를 고쳐 주세요 (1~45 · 6개 · 겹침 없이)'
                   : '판매점이나 번호를 넣어 주세요',
               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
@@ -375,7 +390,7 @@ class _PurchaseRecordScreenState extends State<PurchaseRecordScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         children: [
-          if (!widget.manual) ...[
+          if (!_manual) ...[
             _section('어디서 샀나요'),
             InkWell(
               key: const ValueKey('purchase_store'),
@@ -417,7 +432,7 @@ class _PurchaseRecordScreenState extends State<PurchaseRecordScreen> {
             ),
             _section('어떤 번호를 샀나요 (최대 5게임)'),
           ],
-          if (widget.manual) ...[
+          if (_manual) ...[
             _section('번호 쓰기 — 띄어 쓰면 번호공으로 (안 쓴 칸은 저장할 때 자동)'),
             for (var r = 0; r < _texts.length; r++)
               Container(
@@ -570,7 +585,7 @@ class _PurchaseRecordScreenState extends State<PurchaseRecordScreen> {
             ),
         ],
       ),
-    ));
+    )));
   }
 }
 
@@ -779,8 +794,8 @@ class _PurchaseRecordsSectionState extends State<PurchaseRecordsSection> {
       .whereType<int>()
       .fold<int?>(null, (a, b) => a == null || pensionOrder(b) < pensionOrder(a) ? b : a);
 
-  Future<void> _add({bool manual = false}) async {
-    if (await openPurchaseRecord(context, manual: manual)) _load();
+  Future<void> _add() async {
+    if (await openPurchaseRecord(context)) _load();
   }
 
   Future<void> _delete(PurchaseRecord r) async {
@@ -972,14 +987,6 @@ class _PurchaseRecordsSectionState extends State<PurchaseRecordsSection> {
             Expanded(
               child: const Text('구매번호 입력', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             ),
-            FilledButton.icon(
-              key: const ValueKey('purchase_manual'),
-              style: FilledButton.styleFrom(backgroundColor: kManualColor, visualDensity: VisualDensity.compact),
-              onPressed: () => _add(manual: true),
-              icon: const Icon(Icons.edit_rounded, size: 16),
-              label: const Text('직접 입력', style: TextStyle(fontWeight: FontWeight.w800)),
-            ),
-            const SizedBox(width: 6),
             FilledButton.icon(
               key: const ValueKey('purchase_add'),
               style: FilledButton.styleFrom(backgroundColor: _c, visualDensity: VisualDensity.compact),

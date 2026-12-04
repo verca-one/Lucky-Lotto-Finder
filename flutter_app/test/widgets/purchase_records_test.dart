@@ -254,4 +254,18 @@ void main() {
     expect(r.storeCode, '');
     expect(r.games.single, [1, 2, 3, 4, 5, 6]);
   });
+
+  testWidgets('구입 기록 — 직접 입력은 화면 안 탭으로', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    t.view.physicalSize = const Size(1080, 2340);
+    t.view.devicePixelRatio = 3;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(const MaterialApp(home: PurchaseRecordScreen(round: 1254)));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('purchase_store')), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('purchase_tab_manual')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('purchase_store')), findsNothing);
+    expect(find.byKey(const ValueKey('manual_row_0')), findsOneWidget);
+  });
 }
