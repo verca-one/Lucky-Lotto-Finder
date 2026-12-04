@@ -561,9 +561,14 @@ def run(db, dry=False, now=None, final=False):
     if nk >= datetime(td.year, td.month, td.day, 18, tzinfo=KST):
         print(f"연금 {target}회 추첨일 18시 이후 — 고정 (다시 계산하지 않음)")
         return None
+    if final and nk.date() != td:   # 예약 실행이 밀려 추첨일이 아닌 날 돌면 최종본으로 잠그지 않는다 (12/03 목 08시 실행이 금 06:58 에 돌아 345회를 잠금)
+        print(f"연금 {target}회 추첨일({td})이 아님 — 최종본 대신 보통 갱신")
+        final = False
     cur = db.get("research_results", {"select": "payload", "research_type": f"eq.{RESULT_TYPE}",
                                       "model_version": f"eq.{VERSION}", "target_round": f"eq.{target}", "limit": "1"})
-    if cur and (cur[0]["payload"] or {}).get("final") and not final:
+    pl = (cur[0]["payload"] or {}) if cur else {}
+    fa = pl.get("final_at")
+    if pl.get("final") and fa and datetime.fromisoformat(fa).astimezone(KST).date() == td and not final:   # 추첨일에 낸 최종본만 고정
         print(f"연금 {target}회 최종본(추첨일 아침 8시) 이미 발행 — 고정")
         return None
     nums = load_numbers(db)
