@@ -72,13 +72,12 @@ class AiRequest {
 }
 
 /// 제미나이 요일 나눠 돌리기 — 서버 research_ai_week.py PLAN 과 같은 표 (바꾸면 같이 바꿀 것)
-///   (요일 글자, 이름, 몫) · 금요일은 예비(이번 주 실패한 것만 다시)
+///   (요일 글자, 이름, 몫) · 연금은 목요일 추첨 · 발표 뒤 금요일 (2026-12-05) · 월요일은 자동 실행 없음
 const kAiWeekPlan = <(String, String, List<String>)>[
-  ('월', '연금 추리', ['pension']),
   ('화', '7183 · 복기', ['a7183', 'review']),
   ('수', '전략기획부', ['direction']),
   ('목', '스피또 추리', ['speetto']),
-  ('금', '수동 재시도', []),
+  ('금', '연금 추리', ['pension']),
 ];
 
 enum AiDayState { done, failed, missed, wait }
@@ -105,13 +104,12 @@ class AiDeptStatus {
   List<AiDayState> weekStates(DateTime now) {
     final k = now.toUtc().add(const Duration(hours: 9));
     final passed = k.subtract(const Duration(hours: 6, minutes: 30)).weekday - 1; // 재시도 창까지 끝난 요일 수 (서버 plan_day 와 같은 기준)
-    final all = [for (final d in kAiWeekPlan) ...d.$3];
     return [
-      for (final (i, d) in kAiWeekPlan.indexed)
+      for (final d in kAiWeekPlan)
         () {
-          final parts = d.$3.isEmpty ? all : d.$3; // 금요일 = 전체가 다 됐는지
+          final i = '월화수목금'.indexOf(d.$1); // 요일 (월 = 0)
+          final parts = d.$3;
           if (parts.every((p) => week[p] == true)) return AiDayState.done;
-          if (d.$3.isEmpty) return AiDayState.wait; // 금요일 = 수동 재시도 날 (자동으로 돌지 않음)
           if (parts.any((p) => week[p] == false)) return AiDayState.failed;
           // 토 추첨 뒤 · 일요일엔 7183 · 복기 몫이 새 회차 것으로 바뀌어 비어 보임 → '안 돎'이 아니라 예정
           if (d.$3.contains('a7183') && k.weekday >= 6) return AiDayState.wait;
@@ -120,8 +118,8 @@ class AiDeptStatus {
     ];
   }
 
-  /// 이번 주 끝난 몫 수 / 전체 (월~목 4일)
-  int weekDone(DateTime now) => weekStates(now).take(4).where((e) => e == AiDayState.done).length;
+  /// 이번 주 끝난 몫 수 / 전체 (화~금 4일)
+  int weekDone(DateTime now) => weekStates(now).where((e) => e == AiDayState.done).length;
 
   /// 모두 정상이면 '원활'
   bool get smooth => items.every((e) => e.ok);

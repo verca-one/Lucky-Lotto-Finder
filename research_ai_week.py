@@ -2,10 +2,10 @@
 제미나이 요일 나눠 돌리기 (research-strategy.yml 첫 단계) — 서버 전용 · 읽기만
 
 제미나이 무료 한도(하루 20번 · 17:00 KST 에 풀림)를 한 번에 다 쓰지 않게, 그날 몫만 돌린다.
-월~목 17:05 부터 2시간마다 다음 날 05:05 까지(하루 7번 — 2026-11-27 사용자 지시) 본다: 이미 됐으면 아무것도 안 하고,
+화~금 17:05 부터 2시간마다 다음 날 05:05 까지(하루 7번 — 2026-11-27 사용자 지시) 본다: 이미 됐으면 아무것도 안 하고,
 전날 몫이 안 됐으면 밀린 날 것부터 한 번에 하루치씩 차례로 시도한다. 17:05~다음 날 06:30 은 시작한 날의 창으로 친다.
-  월: 연금 추리   화: 7183 에이전트 · AI 브리핑전담부서(복기)   수: AI 전략기획부   목: 스피또 추리 (2026-11-30 사용자 지시 — 연금을 월요일로, 나머지 하루씩 밀기)
-  금 · 토 · 일: 자동으로는 돌지 않는다 (2026-11-27 사용자 지시 — 금요일 자동 재시도 대신 수동으로 고름)
+  화: 7183 에이전트 · AI 브리핑전담부서(복기)   수: AI 전략기획부   목: 스피또 추리   금: 연금 추리
+  (2026-12-05 사용자 지시 — 연금은 목요일 추첨 · 발표 뒤 금요일에. 월 · 토 · 일은 자동으로 돌지 않는다)
 연구소 › AI 부서: 단계별 [재시도] = 그 몫만 (--parts) · 위쪽 [새로고침] = 이번 주에 실패 · 빠진 것 모두(없으면 오늘 몫)
 
 출력: GITHUB_OUTPUT 에 parts=a7183,review,... (빈 값이면 제미나이 단계 모두 건너뜀)
@@ -21,7 +21,7 @@ import requests
 
 KST = timezone(timedelta(hours=9))
 # 요일(월=0) → 그날 몫
-PLAN = {0: ["pension"], 1: ["a7183", "review"], 2: ["direction"], 3: ["speetto"]}
+PLAN = {1: ["a7183", "review"], 2: ["direction"], 3: ["speetto"], 4: ["pension"]}
 ALL = [p for d in sorted(PLAN) for p in PLAN[d]]
 DAY_OF = {p: d for d, ps in PLAN.items() for p in ps}
 KIND = {"direction": "ai_direction", "pension": "ai_pension", "speetto": "ai_speetto"}
@@ -40,7 +40,7 @@ def plan_day(now):
 
 def parts_for(now, done, manual=False):
     """이번 실행에서 돌릴 몫 (순수 함수 — selfcheck 대상). done: 몫 → 이번 주 성공 여부
-    자동: 밀린 날 것부터 차례로, 한 번에 하루치만 (이미 된 것은 건너뜀). 금 · 토 · 일 창은 자동 실행 없음"""
+    자동: 밀린 날 것부터 차례로, 한 번에 하루치만 (이미 된 것은 건너뜀). 월 · 토 · 일 창은 자동 실행 없음"""
     wd = plan_day(now)
     missed = [p for p in ALL if DAY_OF[p] <= min(wd, 4) and not done.get(p)]
     if manual:
@@ -48,7 +48,7 @@ def parts_for(now, done, manual=False):
     if wd not in PLAN:
         return []
     for d in range(wd + 1):
-        todo = [p for p in PLAN[d] if not done.get(p)]
+        todo = [p for p in PLAN.get(d, []) if not done.get(p)]
         if todo:
             return todo
     return []
@@ -84,25 +84,26 @@ def week_done(get, now):
 def selfcheck():
     mon = datetime(2026, 11, 23, 8, 5, tzinfo=timezone.utc)  # 월 17:05 KST
     assert week_start(mon) == datetime(2026, 11, 22, 15, 0, tzinfo=timezone.utc)
-    assert ALL == ["pension", "a7183", "review", "direction", "speetto"]
-    assert parts_for(mon, {}) == ["pension"]
+    assert ALL == ["a7183", "review", "direction", "speetto", "pension"]
+    assert parts_for(mon, {}) == []                                                         # 월요일은 자동 실행 없음
     tue = mon + timedelta(days=1)
-    assert parts_for(tue, {"pension": True}) == ["a7183", "review"]
-    assert parts_for(tue, {}) == ["pension"]                                               # 화요일인데 월요일 몫(연금)이 밀림 → 밀린 것부터
-    assert parts_for(tue, {"pension": True, "a7183": True}) == ["review"]                  # 된 것은 건너뜀
-    assert parts_for(tue, {"pension": True, "a7183": True, "review": True}) == []          # 다 됐으면 아무것도 안 함
-    assert parts_for(mon + timedelta(hours=12), {}) == ["pension"]                         # 화 05:05 = 월요일 창의 마지막 시도
-    assert parts_for(mon + timedelta(days=2), {"pension": True, "a7183": True, "review": True}) == ["direction"]
-    ok3 = {"pension": True, "a7183": True, "review": True, "direction": True}
-    assert parts_for(mon + timedelta(days=3, hours=12), ok3) == ["speetto"]                # 금 05:05 = 목요일 창
+    assert parts_for(tue, {}) == ["a7183", "review"]
+    assert parts_for(tue, {"a7183": True}) == ["review"]                                    # 된 것은 건너뜀
+    assert parts_for(tue, {"a7183": True, "review": True}) == []                            # 다 됐으면 아무것도 안 함
+    assert parts_for(tue + timedelta(hours=12), {}) == ["a7183", "review"]                  # 수 05:05 = 화요일 창의 마지막 시도
+    wed = mon + timedelta(days=2)
+    assert parts_for(wed, {}) == ["a7183", "review"]                                        # 밀린 것부터
+    assert parts_for(wed, {"a7183": True, "review": True}) == ["direction"]
+    ok3 = {"a7183": True, "review": True, "direction": True}
+    assert parts_for(mon + timedelta(days=3, hours=12), ok3) == ["speetto"]                 # 금 05:05 = 목요일 창
     fri = mon + timedelta(days=4)
-    assert parts_for(fri, dict(ok3, direction=False, speetto=True)) == []                  # 금요일 자동 재시도 없음
-    assert parts_for(fri, dict(ok3, direction=False, speetto=True), manual=True) == ["direction"]
+    assert parts_for(fri, dict(ok3, speetto=True)) == ["pension"]                           # 금요일 = 연금 (목요일 추첨 뒤)
+    assert parts_for(fri + timedelta(hours=12), dict(ok3, speetto=True)) == ["pension"]      # 토 05:05 = 금요일 창
+    assert parts_for(mon + timedelta(days=5), {}) == []                                     # 토
+    assert parts_for(fri, dict(ok3, direction=False, speetto=True), manual=True) == ["direction", "pension"]
     assert chosen(["pension", "x"], fri, {}) == ["pension"] and chosen(["speetto", "a7183"], fri, {}) == ["a7183", "speetto"]
-    assert chosen(["auto", "speetto"], mon, {"pension": True}) == ["pension", "speetto"]   # 빠진 것이 없으면 auto = 오늘 몫
-    assert parts_for(mon + timedelta(days=5), {}) == []                                    # 토
-    assert parts_for(tue, {"pension": False}, manual=True) == ["pension", "a7183", "review"]
-    assert parts_for(mon + timedelta(days=2), {p: True for p in ALL}, manual=True) == ["direction"]
+    assert chosen(["auto"], tue, {"a7183": True, "review": True}) == ["a7183", "review"]   # 빠진 것이 없으면 auto = 오늘 몫
+    assert parts_for(wed, {p: True for p in ALL}, manual=True) == ["direction"]
     print("selfcheck ok")
 
 

@@ -516,7 +516,7 @@ def buy_block(nums, stores, track, latest, prev_payload, latest_winners, ideas=N
     ideas = ideas or []
     if not ideas:   # 제미나이 추리를 통해서만 낸다 (2026-12-01) — 빈도 규칙은 채점 비교용으로만 남김
         return dict(out, stores=[], rule_picks=pk, status="waiting_ai", backtest=None,
-                    note="제미나이 추리 대기 — 제미나이가 구매 아이디어를 내야 살 곳 · 살 것이 나옵니다 (월요일 연금 몫 · 실패하면 2시간마다 다시)")
+                    note="제미나이 추리 대기 — 제미나이가 구매 아이디어를 내야 살 곳 · 살 것이 나옵니다 (금요일 연금 몫 · 실패하면 2시간마다 다시)")
     main = dict(pk, source="rule")
     if ideas:   # 제미나이가 창조한 첫 아이디어가 주력 (판매점은 아이디어가 고른 곳을 앞에)
         i0 = ideas[0]

@@ -40,9 +40,9 @@ def rules(now):
     # 연구 전략 — 매일 17:05 전체 실행 (17시 전이면 어제 17시 이후에 돌았어야 함)
     full_since = day17 if k >= day17 + timedelta(minutes=5) else day17 - timedelta(days=1)
     out.append(("research-strategy.yml", full_since, {"slot": "full"}))
-    # 제미나이 재시도 — 월~목 창(17:05 ~ 다음 날 05:05), 2시간마다
+    # 제미나이 재시도 — 화~금 창(17:05 ~ 다음 날 05:05), 2시간마다 (금 = 연금, 2026-12-05)
     wd = (k - timedelta(hours=6, minutes=30)).weekday()
-    in_window = wd <= 3 and not (6 <= k.hour < 19)
+    in_window = 1 <= wd <= 4 and not (6 <= k.hour < 19)
     if in_window:
         out.append(("research-strategy.yml", k - timedelta(hours=2), {"slot": "retry"}))
     # 7183 — 매일 17:10 뒤 한 번 · 토 추첨 뒤 ~ 월 16시는 4시간마다 (월요일 공개 뒤 첫 실행에서 번호 등록)
@@ -76,12 +76,14 @@ def selfcheck():
     assert p["research-strategy.yml"] == {"slot": "full"}, p
     fresh = {w: mon1707 for w in ("research-request-poll.yml", "research-engine.yml", "research-strategy.yml", "research-7183.yml")}
     assert plan(mon1707 + timedelta(minutes=5), fresh) == {}                         # 다 돌았으면 아무것도 안 함
-    tue0107 = mon1707 + timedelta(hours=8)                                            # 화 01:07 KST = 월요일 창 재시도
-    assert plan(tue0107, fresh)["research-strategy.yml"] == {"slot": "retry"}
+    tue0107 = mon1707 + timedelta(hours=8)                                            # 화 01:07 KST = 월요일 창 → 재시도 없음
+    assert "research-strategy.yml" not in plan(tue0107, fresh)
+    wed0107 = tue0107 + timedelta(days=1)                                             # 수 01:07 = 화요일 창 재시도
+    assert plan(wed0107, {**fresh, "research-strategy.yml": mon1707 + timedelta(days=1)})["research-strategy.yml"] == {"slot": "retry"}
     tue1000 = mon1707 + timedelta(hours=17)                                           # 화 10:07 — 창 밖, 17시 전 → 어제 17시 이후 돌았으면 됨
     assert "research-strategy.yml" not in plan(tue1000, fresh)
-    fri0107 = mon1707 + timedelta(days=4, hours=8)                                    # 토 01:07 = 금요일 창 → 재시도 없음
-    assert "research-strategy.yml" not in plan(fri0107, {**fresh, "research-strategy.yml": mon1707 + timedelta(days=4)})
+    sat0107 = mon1707 + timedelta(days=4, hours=8)                                    # 토 01:07 = 금요일(연금) 창 재시도
+    assert plan(sat0107, {**fresh, "research-strategy.yml": mon1707 + timedelta(days=4)})["research-strategy.yml"] == {"slot": "retry"}
     sun = datetime(2026, 11, 29, 3, 7, tzinfo=timezone.utc)                           # 일 12:07 KST — 7183 4시간마다
     assert "research-7183.yml" in plan(sun, {"research-7183.yml": sun - timedelta(hours=5)})
     assert "research-7183.yml" not in plan(sun, {"research-7183.yml": sun - timedelta(hours=1)})
