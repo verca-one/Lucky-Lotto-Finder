@@ -195,4 +195,28 @@ void main() {
     // 판매점에서 산 번호 → 그 판매점이 즐겨찾기에 들어감 (즐겨찾기 판매점 카드 안에 보이게)
     expect((await SharedPreferences.getInstance()).getStringList('favorite_stores'), ['S4']);
   });
+
+  testWidgets('구입 기록 — 판매점 없이 번호만 넣어도 저장', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    t.view.physicalSize = const Size(1080, 2340);
+    t.view.devicePixelRatio = 3;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(home: PurchaseRecordScreen(round: 1254)));
+    await t.pumpAndSettle();
+    expect(t.widget<FilledButton>(find.byKey(const ValueKey('purchase_save'))).onPressed, isNull); // 아무것도 없으면 저장 못 함
+    await t.tap(find.byKey(const ValueKey('purchase_manual')));
+    await t.pumpAndSettle();
+    for (final n in [1, 2, 3, 4, 5, 6]) {
+      await t.tap(find.byKey(ValueKey('manual_pick_$n')));
+      await t.pump();
+    }
+    await t.tap(find.byKey(const ValueKey('manual_pick_add')));
+    await t.pumpAndSettle();
+    expect(find.text('저장 — 1254회 1게임 (판매점 없이)'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('purchase_save')));
+    await t.pumpAndSettle();
+    final r = (await PurchaseRecords.load()).single;
+    expect(r.storeCode, '');
+    expect(r.games.single, [1, 2, 3, 4, 5, 6]);
+  });
 }

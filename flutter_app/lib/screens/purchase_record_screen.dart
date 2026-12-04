@@ -318,7 +318,8 @@ class _PurchaseRecordScreenState extends State<PurchaseRecordScreen> {
   @override
   Widget build(BuildContext context) {
     final n = widget.manual ? 5 : _games.length;
-    final ok = _round != null && (widget.manual ? !_manualBad : _store != null); // + 구입 기록은 판매점만 골라도 저장(번호 없이)
+    // 구입 기록은 판매점만 골라도(번호 없이) · 번호만 넣어도(판매점 없이, 2026-12-05) 저장
+    final ok = _round != null && (widget.manual ? !_manualBad : (_store != null || _games.isNotEmpty));
     // 직접 입력: 줄마다 이미 저장됐을 수 있으니 뒤로 가도 저장했으면 true (부른 화면이 목록을 다시 읽게)
     return PopScope(
       canPop: !widget.manual,
@@ -346,10 +347,10 @@ class _PurchaseRecordScreenState extends State<PurchaseRecordScreen> {
               ok
                   ? widget.manual
                       ? '완료 — 저장 ${_savedGame.length}게임${List.generate(_texts.length, _rowCanSave).contains(true) ? ' · 안 누른 줄도 저장' : ''}'
-                      : '저장 — $_round회 ${n == 0 ? '판매점만 (번호 없이)' : '$n게임'}'
+                      : '저장 — $_round회 ${n == 0 ? '판매점만 (번호 없이)' : '$n게임${_store == null ? ' (판매점 없이)' : ''}'}'
                   : widget.manual
                   ? '빨간 줄의 번호를 고쳐 주세요 (1~45 · 6개 · 겹침 없이)'
-                  : '판매점과 번호를 넣어 주세요',
+                  : '판매점이나 번호를 넣어 주세요',
               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
             ),
           ),

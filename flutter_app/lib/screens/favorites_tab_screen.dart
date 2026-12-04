@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../widgets/home_round_header.dart' show DragonBlueLayer;
 import 'favorites_screen.dart';
+import 'purchase_record_screen.dart' show openPurchaseRecord;
 import 'tax_calculator_screen.dart';
 import 'win_records_screen.dart';
 
@@ -14,6 +15,15 @@ class FavoritesTabScreen extends StatefulWidget {
 class _FavoritesTabScreenState extends State<FavoritesTabScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  int _rev = 0; // QR 로 기록하면 즐겨찾기 목록을 다시 읽게
+
+  /// 용지 QR 바로 찍기 — 판매점 없이도 기록 (2026-12-05 사용자 지시)
+  Future<void> _scanQr() async {
+    if (await openPurchaseRecord(context, startQr: true) && mounted) {
+      setState(() => _rev++);
+      _tabController.animateTo(0);
+    }
+  }
 
   @override
   void initState() {
@@ -64,13 +74,19 @@ class _FavoritesTabScreenState extends State<FavoritesTabScreen>
                         ],
                       ),
                     ),
-                    Container(
-                      width: 56, height: 56,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.15),
-                        shape: BoxShape.circle,
+                    // 용지 QR 찍기 — 크게
+                    Material(
+                      color: Colors.white.withValues(alpha: 0.18),
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        key: const ValueKey('favorites_qr'),
+                        customBorder: const CircleBorder(),
+                        onTap: _scanQr,
+                        child: const SizedBox(
+                          width: 64, height: 64,
+                          child: Icon(Icons.qr_code_scanner_rounded, color: Colors.white, size: 38, semanticLabel: '용지 QR 찍기'),
+                        ),
                       ),
-                      child: const Icon(Icons.star_rounded, color: Colors.white, size: 28),
                     ),
                   ],
                 ),
@@ -98,10 +114,10 @@ class _FavoritesTabScreenState extends State<FavoritesTabScreen>
           Expanded(
             child: TabBarView(
               controller: _tabController,
-              children: const [
-                FavoritesScreen(withNumbers: true), // 즐겨찾기 + 구매번호 (예전 '나의 번호' 탭을 합침)
-                TaxCalculatorContent(),
-                WinRecordsScreen(), // 내 구매번호 중 당첨된 것 (날짜 · 등수 · 그 판매점 구매 횟수)
+              children: [
+                FavoritesScreen(key: ValueKey('fav_$_rev'), withNumbers: true), // 즐겨찾기 + 구매번호 (예전 '나의 번호' 탭을 합침)
+                const TaxCalculatorContent(),
+                WinRecordsScreen(key: ValueKey('win_$_rev')), // 내 구매번호 중 당첨된 것 (날짜 · 등수 · 그 판매점 구매 횟수)
               ],
             ),
           ),
