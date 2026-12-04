@@ -166,7 +166,8 @@ class _FavoritesScreenState extends State<FavoritesScreen>
 
     if (_showWinnerBanner && uniqueStores.isNotEmpty) {
       final round = await SupabaseService.getLatestRound('lotto');
-      if (round != null && round > 0) {
+      // 그 회차 추첨(토) 뒤 ~ 월요일까지만 — 다음 추첨일 토요일 낮에 지난 회차 당첨이 다시 뜨던 것 고침 (2026-12-05)
+      if (round != null && round > 0 && winnerBannerOpen(round, DateTime.now())) {
         latestRound = round;
         final codes = uniqueStores.map((s) => s.dhlotteryCode).toList();
         winnerTiers = await SupabaseService.getWinnersInRound(round, codes);
@@ -361,7 +362,7 @@ class _FavoritesScreenState extends State<FavoritesScreen>
                         const Text('🎉', style: TextStyle(fontSize: 20)),
                         const SizedBox(width: 8),
                         Text(
-                          '$_latestRound회 당첨 판매점',
+                          '$_latestRound회 당첨판매점',
                           style: const TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w800,
@@ -440,6 +441,28 @@ class _FavoritesScreenState extends State<FavoritesScreen>
     ];
   }
 
+  /// 판매점 1 · 2등 당첨 — 황금색으로 반짝이는 표 (내 번호 당첨과 헷갈리지 않게 '당첨판매점', 축하 문구 없음)
+  Widget _goldWinTag(String text, {Key? key}) => AnimatedBuilder(
+        key: key,
+        animation: _blinkAnim,
+        builder: (_, __) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment(-1 + 2 * _blinkAnim.value, -1),
+              end: Alignment(1 + 2 * _blinkAnim.value, 1),
+              colors: const [Color(0xFFB8860B), Color(0xFFFFE57F), Color(0xFFFFD700), Color(0xFFB8860B)],
+            ),
+            borderRadius: BorderRadius.circular(6),
+            boxShadow: [
+              BoxShadow(color: const Color(0xFFFFD700).withValues(alpha: _blinkAnim.value * 0.9), blurRadius: 10, spreadRadius: 1),
+            ],
+          ),
+          child: Text(text,
+              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: Color(0xFF4E342E), letterSpacing: 0.3)),
+        ),
+      );
+
   Widget _buildWinnerCard(LotteryStore store) {
     final tier = _winnerTiers[store.dhlotteryCode] ?? 'first';
     final isFirst = tier == 'first';
@@ -484,42 +507,7 @@ class _FavoritesScreenState extends State<FavoritesScreen>
                             ),
                           ),
                           const SizedBox(width: 8),
-                          // 깜빡이는 당첨 네온 텍스트
-                          AnimatedBuilder(
-                            animation: _blinkAnim,
-                            builder: (_, __) => Opacity(
-                              opacity: _blinkAnim.value,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: isFirst
-                                      ? const Color(0xFFFF6F00)
-                                      : const Color(0xFF1565C0),
-                                  borderRadius: BorderRadius.circular(6),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: (isFirst
-                                              ? const Color(0xFFFF6F00)
-                                              : const Color(0xFF1565C0))
-                                          .withValues(alpha: _blinkAnim.value * 0.8),
-                                      blurRadius: 8,
-                                      spreadRadius: 1,
-                                    ),
-                                  ],
-                                ),
-                                child: Text(
-                                  isFirst ? '🏆 1등 당첨' : '🥈 2등 당첨',
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w900,
-                                    color: Colors.white,
-                                    letterSpacing: 0.5,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
+                          _goldWinTag(isFirst ? '1등 당첨판매점' : '2등 당첨판매점'),
                         ],
                       ),
                       const SizedBox(height: 4),
@@ -593,7 +581,7 @@ class _FavoritesScreenState extends State<FavoritesScreen>
     return Card(
       key: ValueKey('fav_store_${store.dhlotteryCode}'),
       margin: const EdgeInsets.only(bottom: 10),
-      // 당첨 판매점 — 노란 축하 표시
+      // 당첨 판매점 — 노란 표시
       color: won == null ? null : const Color(0xFFFFF8E1),
       shape: won == null
           ? null
@@ -620,16 +608,22 @@ class _FavoritesScreenState extends State<FavoritesScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (won != null)
-                          Text('🎉 축하합니다! $_latestRound회 ${won == 'first' ? '1' : '2'}등 당첨 판매점',
-                              key: ValueKey('fav_store_win_${store.dhlotteryCode}'),
-                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: Color(0xFFB8860B))),
-                        Text(
-                          store.storeName,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.bold, fontSize: 14),
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                        Row(children: [
+                          Flexible(
+                            child: Text(
+                              store.storeName,
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 14),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          // 판매점이 당첨된 것 (내 번호 당첨 아님) — 이름 오른쪽에 황금 표만
+                          if (won != null) ...[
+                            const SizedBox(width: 8),
+                            _goldWinTag('${won == 'first' ? '1' : '2'}등 당첨판매점',
+                                key: ValueKey('fav_store_win_${store.dhlotteryCode}')),
+                          ],
+                        ]),
                         const SizedBox(height: 4),
                         Text(
                           store.address,
@@ -772,4 +766,13 @@ class _FavoritesScreenState extends State<FavoritesScreen>
       ),
     );
   }
+}
+
+/// 즐겨찾기 당첨 배너를 보여 줄 때인가 — [round] 추첨일(토) 20시 KST ~ 화요일 0시 KST 전 (순수 함수)
+bool winnerBannerOpen(int round, DateTime now) {
+  final draw = DateTime.utc(2002, 12, 7).add(Duration(days: 7 * (round - 1))); // 토 (추첨일)
+  final from = draw.add(const Duration(hours: 20 - 9)); // 토 20시 KST
+  final until = draw.add(const Duration(days: 3, hours: -9)); // 화 0시 KST
+  final t = now.toUtc();
+  return !t.isBefore(from) && t.isBefore(until);
 }
