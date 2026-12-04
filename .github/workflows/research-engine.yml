@@ -119,6 +119,13 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
         run: python research_popularity.py --publish
+      - name: No-overlap sets (⑤ 안겹침 추천번호 no-1.0 — 사용자 알고리즘 후보 · 비인기 순 · 안 겹치는 5세트 사전 등록, 판매 마감 전만)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: python research_no_overlap.py --publish
       - name: Engine review (중앙 엔진 복기·지방장 성적표·비서 복기 브리핑)
         if: ${{ !cancelled() }}
         continue-on-error: true

@@ -25,6 +25,7 @@ import 'briefing_nearby_picks.dart';
 import 'weekly_check_card.dart';
 import '../services/research/set_review.dart';
 import 'ai_week_progress.dart';
+import 'no_overlap_card.dart';
 
 const _purple = Color(0xFF4527A0);
 
@@ -132,6 +133,8 @@ class _MasterBriefingSectionState extends State<MasterBriefingSection> {
             ],
           ),
           const SizedBox(height: 12),
+          // ⑤ 안겹침 추천번호 (2026-12-05) — 살 번호 10세트와 따로, 채점은 같이
+          NoOverlapCard(key: ValueKey('no_overlap_${b.targetRound}'), target: b.targetRound, released: open),
           const SizedBox(height: 12),
           _storeCard(b, '4'),
         ]));

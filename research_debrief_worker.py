@@ -44,6 +44,7 @@ GROUPS = [  # (key, algorithm, 고정 version 또는 None=최신, 이름, 역할
     ("number_engine", "number_engine", None, "Number 엔진 기본 조합", "연구소 기록 (브리핑 아님)"),
     ("random", "random_control", None, "무작위 대조군", "연구소 기록 (브리핑 아님)"),
     ("hypothesis", "hypothesis_track", None, "제미나이 추천번호 (7183 에이전트 · 예전 회차는 가설 트랙)", "브리핑 ④ 자리 · 7183 등록본 우선"),
+    ("no_overlap", "no_overlap", "no-1.0", "안겹침 추천번호", "브리핑 ⑤"),   # 2026-12-05 · 앱 briefing_hit_check.kHitGroups 와 짝
 ]
 BRIEFED = ("official", "popularity", "purchase")   # 브리핑이 실제로 추천한 번호 영역
 TIER = {"first": 1, "second": 2}
