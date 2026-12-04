@@ -1,5 +1,6 @@
-// 본 브리핑 ⑤ 안겹침 추천번호 (no-1.0) — 서버(research_no_overlap.py)가 저장한 것만 읽는다. 앱은 계산·저장하지 않는다.
-//   서로 번호가 안 겹치는 5세트(30개 번호) · 사람들이 덜 사는 조합 순. 1등 · 2등 확률은 어떤 5세트든 같다.
+// 본 브리핑 ⑤ 안겹침 추천번호 (no-1.1 · 없으면 no-1.0) — 서버(research_no_overlap.py)가 저장한 것만 읽는다. 앱은 계산·저장하지 않는다.
+//   서로 번호가 안 겹치는 5세트(30개 번호). no-1.1 은 ④ 제미나이 · ② 비인기가 덜 쓴 번호로 채워 15세트 한 판의 당첨되는 주를 늘린다.
+//   1등 · 2등 확률은 어떤 세트든 같다.
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -10,11 +11,11 @@ import 'purchase_recommend_card.dart' show lottoBall, statusChip;
 
 const kNoOverlapColor = Color(0xFF00695C);
 
-/// 저장본 payload (없으면 null) — research_results(no_overlap · no-1.0), 직전 회차까지 반영된 것만
+/// 저장본 payload (없으면 null) — research_results(no_overlap), 직전 회차까지 반영된 것 중 가장 새 버전
 Future<Map<String, dynamic>?> loadNoOverlap(int target) async {
   final rows = await Supabase.instance.client.from('research_results').select('payload')
-      .eq('research_type', 'no_overlap').eq('model_version', 'no-1.0')
-      .eq('target_round', target).eq('training_end_round', target - 1).limit(1);
+      .eq('research_type', 'no_overlap')
+      .eq('target_round', target).eq('training_end_round', target - 1).order('model_version', ascending: false).limit(1);
   final l = List<Map<String, dynamic>>.from(rows as List);
   return l.isEmpty ? null : Map<String, dynamic>.from(l.first['payload'] as Map);
 }
@@ -45,7 +46,8 @@ class _NoOverlapCardState extends State<NoOverlapCard> {
             _ => ('저장본 없음', Colors.grey.shade700),
           };
           final covered = (p?['covered'] as num?)?.toInt();
-          final any = (p?['any_win_pct'] as num?)?.toDouble();
+          final fills = [for (final f in (p?['fills'] as List? ?? const [])) '$f'];
+          final all = (p?['covered_all'] as num?)?.toInt();
           return Container(
             key: const ValueKey('no_overlap_card'),
             width: double.infinity,
@@ -64,15 +66,20 @@ class _NoOverlapCardState extends State<NoOverlapCard> {
                 statusChip(status.$1, status.$2),
               ]),
               const SizedBox(height: 4),
-              Text('서로 번호가 안 겹치는 5세트 · 사람들이 덜 사는 조합 순${covered == null ? '' : ' — 번호 $covered개를 덮음'}',
-                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+              Text(
+                  fills.isEmpty
+                      ? '5세트끼리 같은 번호 없음${covered == null ? '' : ' (번호 $covered개 사용)'} · 다른 사람이 덜 고르는 조합부터'
+                      : '5세트끼리 같은 번호 없음${covered == null ? '' : ' (번호 $covered개 사용)'} · ${fills.join(' · ')}가 덜 쓴 번호로 채움'
+                          '${all == null ? '' : ' — 15세트가 45개 중 $all개 번호 사용'}',
+                  key: const ValueKey('no_overlap_sub'),
+                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600, height: 1.4)),
               const SizedBox(height: 8),
               if (!widget.released)
-                Text('${widget.target}회 번호는 월요일 0시 공개 뒤에 나옵니다.', style: TextStyle(fontSize: 12, color: Colors.grey.shade700))
+                Text('${widget.target}회 번호는 ④ · ②가 나온 뒤 수요일 0시 이후에 나옵니다.', style: TextStyle(fontSize: 12, color: Colors.grey.shade700))
               else if (snap.connectionState != ConnectionState.done)
                 const Padding(padding: EdgeInsets.all(8), child: Center(child: CircularProgressIndicator(strokeWidth: 2)))
               else if (picks.isEmpty)
-                Text('저장본 없음 (당첨자 수 수집 뒤 서버가 만듭니다)', style: TextStyle(fontSize: 12, color: Colors.orange.shade900))
+                Text('아직 없음 — ④ 제미나이 · ② 비인기가 나온 뒤(수요일 0시 이후) 서버가 만듭니다', style: TextStyle(fontSize: 12, color: Colors.orange.shade900))
               else
                 for (final (i, s) in picks.indexed)
                   Container(
@@ -91,8 +98,9 @@ class _NoOverlapCardState extends State<NoOverlapCard> {
                     ]),
                   ),
               Text(
-                  '1등 · 2등 확률은 어떤 5세트든 같습니다. 이 구성은 한 장이라도 5등 이상일 확률'
-                  '${any == null ? '' : '(약 ${any.toStringAsFixed(1)}%, 따로 뽑으면 11.4%)'}과 당첨 시 몫을 키우려는 것입니다. '
+                  '내 알고리즘(lotto-algorithm) 후보 3만 개에서 고릅니다. 1등 · 2등 확률은 어떤 세트든 같고, 이 구성은 '
+                  '${fills.isEmpty ? '5세트' : '④ · ②와 함께 사는 15세트'} 중 한 장이라도 5등 이상인 주를 늘리려는 것입니다'
+                  '${fills.isEmpty ? '(약 11.9%, 따로 뽑으면 11.4%)' : '(1253회 구성으로 계산하면 29.7% → 31.5%)'}. '
                   '되짚기에서 번호를 맞히는 힘은 우연과 같았습니다.',
                   style: TextStyle(fontSize: 10.5, color: Colors.grey.shade700, height: 1.4)),
             ]),

@@ -20,7 +20,7 @@ const kHitGroups = [
   // 7183 에이전트 등록본(7183-1.0)이 있으면 그것이 ④ — 서버 research_set_review.AREAS · research_debrief_worker.pick_reg 와 짝
   HitGroupDef('hypothesis', 'hypothesis_track', '④ 제미나이 추천번호', '제미나이', prefer: ['7183-1.1', '7183-1.0', 'ht-1.0-sat', 'ht-1.0']),
   // ⑤ 안겹침 (2026-12-05) — 서버 research_no_overlap.py · research_debrief_worker.GROUPS 와 짝
-  HitGroupDef('no_overlap', 'no_overlap', '⑤ 안겹침 추천번호', '안겹침', version: 'no-1.0'),
+  HitGroupDef('no_overlap', 'no_overlap', '⑤ 안겹침 추천번호', '안겹침', prefer: ['no-1.1', 'no-1.0']), // no-1.1 = ④②가 덜 쓴 번호로 채움
 ];
 
 /// 4등 · 5등은 고정 당첨금 (1~3등은 회차별 research_prize_stats)
