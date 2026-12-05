@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -12,6 +13,7 @@ import '../models/lottery_store.dart';
 import '../models/lotto_winning_number.dart';
 import '../models/pension_winning_number.dart';
 import '../services/favorites_notifier.dart';
+import '../services/ball_ocr.dart';
 import '../services/purchase_records.dart';
 import '../services/research/briefing_hit_check.dart' show lottoRank;
 import '../services/supabase_service.dart';
@@ -215,6 +217,39 @@ class _PurchaseRecordScreenState extends State<PurchaseRecordScreen> {
   }
 
   /// 번호 직접 입력 — 1~45 번호판에서 최대 6개 고르기 (모자란 칸은 자동), 한 게임 추가
+  /// 사진에서 공 모양 번호 읽기 — 카메라로 찍거나 앨범 사진 (폰 안에서만 읽음)
+  Future<void> _ballPhoto() async {
+    final src = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(key: const ValueKey('ball_photo_camera'), leading: const Icon(Icons.photo_camera_rounded), title: const Text('카메라로 찍기'),
+              onTap: () => Navigator.pop(c, ImageSource.camera)),
+          ListTile(key: const ValueKey('ball_photo_gallery'), leading: const Icon(Icons.photo_library_rounded), title: const Text('사진 올리기 (앨범 · 캡처 화면)'),
+              onTap: () => Navigator.pop(c, ImageSource.gallery)),
+        ]),
+      ),
+    );
+    if (src == null || !mounted) return;
+    final f = await ImagePicker().pickImage(source: src, maxWidth: 2000);
+    if (f == null || !mounted) return;
+    List<List<int>> got;
+    try {
+      got = await readBallsFromImage(f.path);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('번호를 읽지 못했습니다 ($e)')));
+      return;
+    }
+    if (!mounted) return;
+    final room = 5 - _games.length;
+    final add = [for (final g in got) if (!_games.any((x) => x.join(',') == g.join(','))) g].take(room).toList();
+    setState(() => _games.addAll(add));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(got.isEmpty
+            ? '공 모양 번호 줄을 찾지 못했습니다 — 공 6개가 한 줄로 보이게 찍어 주세요'
+            : '공 번호 ${got.length}줄 읽음 · ${add.length}게임 추가${got.length > add.length ? ' (한 장 최대 5게임 · 같은 번호 제외)' : ''}')));
+  }
+
   Future<void> _manualGame() async {
     if (_games.length >= 5) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('한 장에 최대 5게임입니다')));
@@ -554,6 +589,17 @@ class _PurchaseRecordScreenState extends State<PurchaseRecordScreen> {
                 onPressed: _manualGame,
                 icon: const Icon(Icons.edit_rounded),
                 label: const Text('번호 직접 입력 (한 게임씩)', style: TextStyle(fontWeight: FontWeight.w900)),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                key: const ValueKey('purchase_ball_photo'),
+                style: OutlinedButton.styleFrom(foregroundColor: _c, side: const BorderSide(color: _c), padding: const EdgeInsets.symmetric(vertical: 12)),
+                onPressed: _ballPhoto,
+                icon: const Icon(Icons.image_search_rounded),
+                label: const Text('사진에서 번호 읽기 (공 모양 번호만)', style: TextStyle(fontWeight: FontWeight.w900)),
               ),
             ),
             const SizedBox(height: 10),
