@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../widgets/home_round_header.dart' show DragonBlueLayer;
 import 'favorites_screen.dart';
 import 'purchase_record_screen.dart' show openPurchaseRecord;
+import 'purchased_tickets_screen.dart';
 import 'tax_calculator_screen.dart';
 import 'win_records_screen.dart';
 
@@ -21,14 +22,14 @@ class _FavoritesTabScreenState extends State<FavoritesTabScreen>
   Future<void> _scanQr() async {
     if (await openPurchaseRecord(context, startQr: true) && mounted) {
       setState(() => _rev++);
-      _tabController.animateTo(0);
+      _tabController.animateTo(1); // 구입복권 탭
     }
   }
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
   }
 
   @override
@@ -102,7 +103,8 @@ class _FavoritesTabScreenState extends State<FavoritesTabScreen>
                   unselectedLabelStyle: const TextStyle(fontSize: 13),
                   tabs: const [
                     Tab(icon: Icon(Icons.star_rounded, size: 18), text: '즐겨찾기'),
-                    Tab(icon: Icon(Icons.receipt_long_rounded, size: 18), text: '세금계산기'),
+                    Tab(key: ValueKey('tab_tickets'), icon: Icon(Icons.confirmation_number_rounded, size: 18), text: '구입복권'),
+                    Tab(icon: Icon(Icons.calculate_rounded, size: 18), text: '세금계산기'),
                     Tab(icon: Icon(Icons.emoji_events_rounded, size: 18), text: '당첨기록'),
                   ],
                 ),
@@ -115,7 +117,9 @@ class _FavoritesTabScreenState extends State<FavoritesTabScreen>
             child: TabBarView(
               controller: _tabController,
               children: [
-                FavoritesScreen(key: ValueKey('fav_$_rev'), withNumbers: true), // 즐겨찾기 + 구매번호 (예전 '나의 번호' 탭을 합침)
+                // 즐겨찾기 = 판매점 즐겨찾기만 · 구입복권 = 산 번호(로또 · 연금) · 저장한 번호 (2026-12-05 사용자 지시로 나눔)
+                FavoritesScreen(key: ValueKey('fav_$_rev')),
+                PurchasedTicketsScreen(key: ValueKey('tickets_$_rev')),
                 const TaxCalculatorContent(),
                 WinRecordsScreen(key: ValueKey('win_$_rev')), // 내 구매번호 중 당첨된 것 (날짜 · 등수 · 그 판매점 구매 횟수)
               ],
