@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../widgets/home_round_header.dart' show DragonBlueLayer;
 import 'favorites_screen.dart';
+import 'my_numbers_screen.dart';
 import 'purchase_record_screen.dart' show openPurchaseRecord;
 import 'purchased_tickets_screen.dart';
 import 'tax_calculator_screen.dart';
@@ -118,7 +119,7 @@ class _FavoritesTabScreenState extends State<FavoritesTabScreen>
               controller: _tabController,
               children: [
                 // 즐겨찾기 = 판매점 즐겨찾기만 · 구입복권 = 산 번호(로또 · 연금) · 저장한 번호 (2026-12-05 사용자 지시로 나눔)
-                FavoritesScreen(key: ValueKey('fav_$_rev')),
+                _FavoritesSplit(rev: _rev),
                 PurchasedTicketsScreen(key: ValueKey('tickets_$_rev')),
                 const TaxCalculatorContent(),
                 WinRecordsScreen(key: ValueKey('win_$_rev')), // 내 구매번호 중 당첨된 것 (날짜 · 등수 · 그 판매점 구매 횟수)
@@ -129,4 +130,33 @@ class _FavoritesTabScreenState extends State<FavoritesTabScreen>
       ),
     ));
   }
+}
+
+/// 즐겨찾기 탭 안 — [즐겨찾기한 판매점 | 즐겨찾기한 번호] (2026-12-05 사용자 지시)
+class _FavoritesSplit extends StatelessWidget {
+  final int rev;
+  const _FavoritesSplit({required this.rev});
+
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+        length: 2,
+        child: Column(children: [
+          const TabBar(
+            key: ValueKey('fav_split_tabs'),
+            labelColor: Color(0xFF1565C0),
+            unselectedLabelColor: Colors.black45,
+            indicatorColor: Color(0xFF1565C0),
+            labelStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+            tabs: [Tab(text: '즐겨찾기한 판매점'), Tab(key: ValueKey('fav_tab_numbers'), text: '즐겨찾기한 번호')],
+          ),
+          Expanded(
+            child: TabBarView(children: [
+              FavoritesScreen(key: ValueKey('fav_$rev')),
+              ListView(children: [
+                MyNumbersScreen(key: ValueKey('fav_numbers_$rev'), emptyText: '즐겨찾기한 번호가 없습니다.\n추천번호 옆 ☆를 누르면 여기에 모입니다.'),
+              ]),
+            ]),
+          ),
+        ]),
+      );
 }

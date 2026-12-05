@@ -4,7 +4,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 
 class MyNumbersScreen extends StatefulWidget {
-  const MyNumbersScreen({super.key});
+  /// 즐겨찾기 › 즐겨찾기한 번호 탭에서 쓸 때 — 없으면 이 안내를 보임 (null 이면 칸 자체를 숨김)
+  final String? emptyText;
+  const MyNumbersScreen({super.key, this.emptyText});
 
   @override
   State<MyNumbersScreen> createState() => _MyNumbersScreenState();
@@ -65,7 +67,12 @@ class _MyNumbersScreenState extends State<MyNumbersScreen> {
       return const Center(child: CircularProgressIndicator());
     }
     // 추천 메뉴에서 저장한 번호 — 즐겨찾기 화면 맨 아래 (없으면 칸 자체를 숨김)
-    if (_savedNumbers.isEmpty) return const SizedBox.shrink();
+    if (_savedNumbers.isEmpty) {
+      final t = widget.emptyText;
+      return t == null
+          ? const SizedBox.shrink()
+          : Padding(padding: const EdgeInsets.all(32), child: Text(t, textAlign: TextAlign.center, style: TextStyle(color: Colors.grey.shade600, height: 1.5)));
+    }
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
