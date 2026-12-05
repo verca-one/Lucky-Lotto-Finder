@@ -1,43 +1,61 @@
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter_app/services/ball_ocr.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
-(String, Rect) p(String t, double x, double y, {double h = 30}) => (t, Rect.fromLTWH(x, y, 24, h));
-
 void main() {
-  test('공 줄만 읽기 — 줄 번호 빼고 · 법칙 줄 · 겹치거나 순서가 틀린 줄은 버림', () {
+  test('공 색 · 흰 숫자 구분 — 노랑 · 파랑 · 빨강 · 회색 · 초록은 공, 흰색 · 남색 글씨는 아님', () {
+    for (final c in [(251, 196, 0), (105, 200, 242), (255, 114, 114), (170, 170, 170), (176, 216, 64)]) {
+      expect(isBallColor(c.$1, c.$2, c.$3), isTrue, reason: '$c');
+    }
+    expect(isBallColor(255, 255, 255), isFalse);
+    expect(isBallColor(30, 40, 110), isFalse); // 남색 줄 번호 · 법칙 글씨
+    expect(isDigitWhite(250, 250, 250), isTrue);
+    expect(isDigitWhite(251, 196, 0), isFalse);
+  });
+
+  test('그림에서 공 찾기 → 6개 줄만 · 왼쪽부터', () {
+    final im = img.Image(width: 600, height: 300);
+    img.fill(im, color: img.ColorRgb8(255, 255, 255));
+    final colors = [img.ColorRgb8(251, 196, 0), img.ColorRgb8(105, 200, 242), img.ColorRgb8(170, 170, 170)];
+    for (var i = 0; i < 6; i++) {
+      img.fillCircle(im, x: 50 + i * 90, y: 60, radius: 30, color: colors[i % 3]);
+      img.fillRect(im, x1: 45 + i * 90, y1: 50, x2: 55 + i * 90, y2: 70, color: img.ColorRgb8(255, 255, 255)); // 흰 숫자 자리
+    }
+    for (var i = 0; i < 4; i++) {
+      img.fillCircle(im, x: 50 + i * 90, y: 200, radius: 30, color: colors[0]); // 4개뿐인 줄
+    }
+    img.drawString(im, '1', font: img.arial24, x: 5, y: 50, color: img.ColorRgb8(30, 40, 110));
+    final rows = ballRows(findBalls(im));
+    expect(rows.length, 1);
+    expect(rows.single.map((b) => b.x).toList(), [for (var i = 0; i < 6; i++) 21 + i * 90]);
+  });
+
+  test('번호판 글자 → 줄마다 6개 · 칸 밖 · 46 이상 · 순서 틀린 줄은 버림', () {
+    (String, Rect) at(String t, int row, int col) => (t, Rect.fromLTWH(120.0 + col * 260 + 40, 120.0 + row * 260 + 40, 50, 60));
     final pieces = [
-      // 1번 줄: 줄 번호 1 + 공 6개
-      p('1', 10, 100), for (final (i, n) in [1, 24, 25, 31, 34, 40].indexed) p('$n', 60.0 + i * 50, 102),
-      // 그 아래 법칙 줄 (작은 글씨, ★ · 점이 붙음)
-      p('법칙', 60, 140, h: 14), p('★1·3·★4·★5·6·7·9·10·11·12', 110, 140, h: 14),
-      // 2번 줄: 공 6개만
-      for (final (i, n) in [11, 18, 32, 33, 34, 40].indexed) p('$n', 60.0 + i * 50, 200),
-      // 법칙 줄이 점마다 쪼개져 읽힌 경우 — 숫자가 6개를 넘어 버림
-      for (final (i, n) in [1, 2, 3, 4, 5, 6, 7, 9, 10].indexed) p('$n', 60.0 + i * 30, 240, h: 14),
-      // 순서가 틀린 줄 · 46 이상
-      for (final (i, n) in [5, 3, 8, 9, 10, 11].indexed) p('$n', 60.0 + i * 50, 300),
-      for (final (i, n) in [5, 6, 7, 8, 9, 46].indexed) p('$n', 60.0 + i * 50, 360),
+      for (final (c, n) in [1, 24, 25, 31, 34, 40].indexed) at('$n', 0, c),
+      for (final (c, n) in [11, 18, 32, 33, 34, 40].indexed) at(c == 0 ? '1l' : '$n', 1, c), // '1l' → 숫자만 '1' (줄 버려짐: 1 < 18 이지만 다음 줄 확인용)
+      for (final (c, n) in [9, 11, 12, 22, 32, 38].indexed) at('$n', 2, c),
+      for (final (c, n) in [9, 3, 12, 22, 32, 38].indexed) at('$n', 3, c),
     ];
-    expect(parseBallRows(pieces), [
+    expect(sheetGames(pieces, 4), [
       [1, 24, 25, 31, 34, 40],
-      [11, 18, 32, 33, 34, 40],
+      [1, 18, 32, 33, 34, 40],
+      [9, 11, 12, 22, 32, 38],
     ]);
   });
 
-  test('공 색을 검게 — 노란 공 · 파란 공 · 회색 공은 검정, 흰 숫자 · 흰 바탕은 흰색 · 검은 글씨는 검정', () {
-    final src = img.Image(width: 6, height: 1);
-    final colors = [(251, 196, 0), (105, 200, 242), (158, 158, 158), (255, 255, 255), (250, 250, 250), (30, 30, 30)];
-    for (final (i, c) in colors.indexed) {
-      src.setPixelRgb(i, 0, c.$1, c.$2, c.$3);
-    }
-    final out = ballContrast(src);
-    expect([for (var i = 0; i < 6; i++) out.getPixel(i, 0).r.toInt()], [0, 0, 0, 255, 255, 0]);
-  });
-
-  test('두 번 읽은 결과 합치기 — 같은 게임은 한 번만', () {
-    expect(mergeRows([[1, 2, 3, 4, 5, 6]], [[1, 2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 12]]), [[1, 2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 12]]);
+  test('보내 주신 캡처 — 공 30개 · 다섯 줄을 찾음', () {
+    final f = File(r'C:\Users\rhwm\AppData\Local\Temp\claude\14d739be1f6db065\37e08497-eafa-42b0-a73d-3360f0518984\images\178.png');
+    if (!f.existsSync()) return; // 이 PC 에만 있는 파일
+    var im = img.decodeImage(f.readAsBytesSync())!;
+    im = img.copyResize(im, width: im.width * 4, interpolation: img.Interpolation.cubic);
+    final rows = ballRows(findBalls(im));
+    expect(rows.length, 5);
+    File(r'C:\Users\rhwm\AppData\Local\Temp\claude\14d739be1f6db065\37e08497-eafa-42b0-a73d-3360f0518984\scratchpad\sheet.png')
+        .writeAsBytesSync(img.encodePng(ballSheet(im, rows)));
   });
 }
