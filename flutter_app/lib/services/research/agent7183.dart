@@ -67,6 +67,9 @@ class Agent7183 {
   /// 꿈(추리)을 AI 가 썼나 — 'claude' 는 제미나이가 못 답한 주에 대신 쓴 것 (서버 research_7183.AI_SOURCES)
   bool get byAi => source == 'gemini' || source == 'claude';
 
+  /// 화요일 17시(KST) 전이라 아직 제미나이를 부르지 않은 상태 (실패 아님)
+  bool get drawWait => !byAi && (aiError ?? '').contains('화요일 17시');
+
   /// 화면에 적는 이름 — 대행은 대행이라고 적는다
   static String aiNameOf(String? src) => src == 'claude' ? 'Claude(대행)' : '제미나이';
   String get aiName => aiNameOf(source);

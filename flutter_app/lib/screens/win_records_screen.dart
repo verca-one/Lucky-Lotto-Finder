@@ -113,7 +113,8 @@ class _WinRecordsScreenState extends State<WinRecordsScreen> {
                       padding: const EdgeInsets.only(right: 4),
                       child: Opacity(
                         opacity: e.win.numbers.contains(n) || (k == 2 && n == e.win.bonusNumber) ? 1 : 0.28,
-                        child: numberBall('$n', lottoRangeColor(n), size: 28, fontSize: 11.5),
+                        child: numberBall('$n', lottoRangeColor(n), size: 28, fontSize: 11.5,
+                            ring: e.win.numbers.contains(n) || (k == 2 && n == e.win.bonusNumber) ? const Color(0xFF212121) : null),
                       ),
                     ),
                   const Spacer(),

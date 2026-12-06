@@ -44,6 +44,14 @@ void main() {
     expect(AiRequest.fmt(const Duration(hours: 1, minutes: 5)), '1시간 5분');
   });
 
+  test('7183 — 화요일 17시 전 대기는 실패가 아님', () {
+    final st = AiDeptStatus.fromRows(
+        a7183: {'source': 'rule', 'ai_error': '1254회 ④ 번호는 화요일 17시(KST)에 제미나이가 뽑습니다'}, review: {'source': 'gemini'}, nextRound: 1254);
+    final it = st.items.firstWhere((x) => x.part == 'a7183');
+    expect(it.ok, isTrue);
+    expect(it.detail, '화요일 17시에 제미나이가 뽑음 (대기)');
+  });
+
   testWidgets('접힘 · 원활 표시 → 펼치면 부서별 상태 / 실행 중이면 막대 · 새로고침 막힘', (t) async {
     await t.pumpWidget(MaterialApp(home: Scaffold(body: AiDeptCard(loader: () async => ok))));
     await t.pumpAndSettle();

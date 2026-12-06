@@ -954,7 +954,9 @@ class _PurchaseRecordsSectionState extends State<PurchaseRecordsSection> {
                       // 추첨 후: 맞은 번호만 색, 나머지는 흐리게
                       child: Opacity(
                         opacity: w == null || w.numbers.contains(n) || (ranks[i] == 2 && n == w.bonusNumber) ? 1 : 0.28,
-                        child: numberBall('$n', lottoRangeColor(n), size: 28, fontSize: 11.5),
+                        // 맞은 당첨번호는 진한 외곽선으로 또렷하게
+                        child: numberBall('$n', lottoRangeColor(n), size: 28, fontSize: 11.5,
+                            ring: w != null && (w.numbers.contains(n) || (ranks[i] == 2 && n == w.bonusNumber)) ? const Color(0xFF212121) : null),
                       ),
                     ),
                   const Spacer(),
@@ -998,7 +1000,8 @@ class _PurchaseRecordsSectionState extends State<PurchaseRecordsSection> {
             padding: const EdgeInsets.only(right: 4),
             child: Opacity(
               opacity: p == null || all || i >= 6 - tail ? 1 : 0.28,
-              child: numberBall('$n', Colors.blueGrey.shade600, size: 28, fontSize: 12),
+              child: numberBall('$n', Colors.blueGrey.shade600, size: 28, fontSize: 12,
+                  ring: p != null && rank != null && (all || i >= 6 - tail) ? const Color(0xFF212121) : null),
             ),
           ),
         const Spacer(),

@@ -19,13 +19,15 @@ Widget numberBox(String text, {double size = 36, Color? accent, double fontSize 
     );
 
 /// 색 공 하나 (숫자 · 글자) — 이전 로또 공 모양
-Widget numberBall(String text, Color color, {double size = 38, double fontSize = 14}) => Container(
+/// [ring] = 외곽선 색 (맞은 당첨번호를 또렷하게 — 구입 기록)
+Widget numberBall(String text, Color color, {double size = 38, double fontSize = 14, Color? ring}) => Container(
       width: size,
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: color,
         shape: BoxShape.circle,
+        border: ring == null ? null : Border.all(color: ring, width: 2.5),
         boxShadow: [BoxShadow(color: color.withValues(alpha: 0.45), blurRadius: 6, offset: const Offset(0, 2))],
       ),
       child: Text(text, style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w900, color: Colors.white)),

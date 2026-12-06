@@ -165,6 +165,9 @@ class AiDeptStatus {
       items.add(const AiDeptItem('7183 에이전트', true, '제미나이 참여', null, 'a7183'));
     } else if (a7183['source'] == 'claude') {
       items.add(const AiDeptItem('7183 에이전트', true, 'Claude 대행 (제미나이가 못 답한 주)', null, 'a7183'));
+    } else if ('${a7183['ai_error']}'.contains('화요일 17시')) {
+      // 요일별 뽑기 — 화요일 17시(KST) 전에는 일부러 제미나이를 부르지 않는다 (실패 아님 · 서버 research_7183.draw_note 문구)
+      items.add(const AiDeptItem('7183 에이전트', true, '화요일 17시에 제미나이가 뽑음 (대기)', null, 'a7183'));
     } else {
       final until = DateTime.tryParse('${a7183['quota_until']}');
       items.add(AiDeptItem('7183 에이전트', false,
@@ -204,7 +207,7 @@ class AiDeptStatus {
     final db = Supabase.instance.client;
     final w = await db.from('lotto_winning_numbers').select('round').order('round', ascending: false).limit(1);
     final next = (w as List).isEmpty ? 0 : (w.first['round'] as num).toInt() + 1;
-    final a = await db.from('research_results').select('payload->>source,payload->>quota_until')
+    final a = await db.from('research_results').select('payload->>source,payload->>quota_until,payload->>ai_error')
         .eq('research_type', 'agent_7183').eq('target_round', next).order('created_at', ascending: false).limit(1);
     final rv = await db.from('research_results').select('payload->>source,payload->>ai_error')
         .eq('research_type', 'set_review').eq('model_version', 'sr-1.0').eq('target_round', next).limit(1);

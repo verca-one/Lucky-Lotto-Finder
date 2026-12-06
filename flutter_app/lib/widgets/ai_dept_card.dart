@@ -46,7 +46,9 @@ class _Ai7183LawsBoxState extends State<Ai7183LawsBox> {
               Text(
                   a.byAi
                       ? '${a.aiName}가 아래 법칙을 믿는다고 골랐습니다. ★ = 믿는 법칙.'
-                      : '제미나이가 답하지 못해 계산이 아래 법칙을 골랐습니다. ★ = 고른 법칙.',
+                      : a.drawWait
+                          ? '제미나이는 화요일 17시에 법칙을 고르고 번호를 뽑습니다. 아래는 그 전에 계산이 미리 본 법칙입니다(번호에 쓰이지 않음).'
+                          : '제미나이가 답하지 못해 계산이 아래 법칙을 골랐습니다. ★ = 고른 법칙.',
                   style: small),
               if (a.trusted.isEmpty) Text('고른 법칙이 아직 없습니다.', style: small),
               for (final t in a.trusted)
