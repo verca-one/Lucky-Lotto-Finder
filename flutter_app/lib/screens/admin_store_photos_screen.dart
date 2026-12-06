@@ -96,14 +96,27 @@ class _AdminStorePhotosScreenState extends State<AdminStorePhotosScreen> {
     }
   }
 
-  Widget _list(String status) => FutureBuilder<List<StorePhoto>>(
+  /// 화면을 아래로 당기면 새로고침 (빈 목록 · 오류 화면에서도 당길 수 있게 스크롤 가능하게 감쌈)
+  Widget _list(String status) => RefreshIndicator(
+        key: ValueKey('refresh_$status'),
+        onRefresh: () async => setState(() => _gen++),
+        child: _listBody(status),
+      );
+
+  Widget _pullable(Widget child) => LayoutBuilder(
+        builder: (context, box) => ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
+          SizedBox(height: box.maxHeight, child: child),
+        ]),
+      );
+
+  Widget _listBody(String status) => FutureBuilder<List<StorePhoto>>(
         key: ValueKey('$status$_gen'),
         future: StorePhotos.list(_key!, status),
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
           if (snap.hasError) {
             final keyErr = '${snap.error}'.contains('승인 키');
-            return Center(
+            return _pullable(Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -113,11 +126,14 @@ class _AdminStorePhotosScreenState extends State<AdminStorePhotosScreen> {
                   if (keyErr) FilledButton(onPressed: () => _askKey(error: '키를 다시 입력해 주세요'), child: const Text('키 다시 입력')),
                 ]),
               ),
-            );
+            ));
           }
           final l = snap.data ?? const [];
-          if (l.isEmpty) return Center(child: Text({'pending': '승인 대기 사진이 없습니다', 'approved': '승인한 사진이 없습니다'}[status] ?? '거절한 사진이 없습니다'));
+          if (l.isEmpty) {
+            return _pullable(Center(child: Text({'pending': '승인 대기 사진이 없습니다', 'approved': '승인한 사진이 없습니다'}[status] ?? '거절한 사진이 없습니다')));
+          }
           return ListView.builder(
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(12),
             itemCount: l.length,
             itemBuilder: (context, i) {
