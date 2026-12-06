@@ -1,6 +1,7 @@
 // 판매점 사진 — 사용자가 올리고(승인 대기) 관리자가 승인한 것만 앱에 표시 (store_photos.sql)
 //   파일: Storage 버킷 store-photos · 목록: store_photos (앱은 승인된 것만 읽음)
 //   승인 · 거절 · 대기 목록은 서버 함수 + 승인 키 (키는 앱에 없음 — 관리자 화면에서 한 번 입력해 폰에 기억)
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:image_picker/image_picker.dart';
@@ -67,10 +68,22 @@ class StorePhotos {
   static Future<StorePhoto> upload({required String code, required String storeName, required Uint8List bytes, bool admin = false}) async {
     final path = 'stores/$code/${DateTime.now().millisecondsSinceEpoch}.jpg';
     await _db.storage.from(kStorePhotoBucket).uploadBinary(path, bytes, fileOptions: const FileOptions(contentType: 'image/jpeg'));
-    final row = await _db.from('store_photos').insert({
-      'dhlottery_code': code, 'store_name': storeName, 'path': path, 'status': 'pending', 'source': admin ? 'admin' : 'user',
-    }).select().single();
+    // 넣기만 하고 다시 읽지 않는다 — 승인 대기 사진은 앱이 읽을 수 없어서(store_photos_read_approved) insert 뒤 select 가
+    // 'row-level security' 오류로 넣기 전체를 거부했다 (2026-12-06). id 는 앱에서 만들어 관리자 바로 승인에 씀
+    final row = {
+      'id': newUuid(), 'dhlottery_code': code, 'store_name': storeName, 'path': path, 'status': 'pending', 'source': admin ? 'admin' : 'user',
+    };
+    await _db.from('store_photos').insert(row);
     return StorePhoto.fromJson(row);
+  }
+
+  /// 무작위 uuid v4
+  static String newUuid() {
+    final r = Random.secure(), b = List<int>.generate(16, (_) => r.nextInt(256));
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    final h = b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
+    return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
   }
 
   /// 상태별 장수 (승인 · 대기 · 거절) — 누구나
