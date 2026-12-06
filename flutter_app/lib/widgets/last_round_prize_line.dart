@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../services/research/briefing_hit_check.dart';
 
-const kBoughtGroups = {'hypothesis', 'popularity'}; // 2026-11-30 부터 사는 번호 (master_briefing_section '구매할 번호')
+const kBoughtGroups = {'hypothesis', 'popularity', 'no_overlap'}; // 사는 번호 (master_briefing_section '이번 회차 번호' — 2026-12-06 안겹침 포함)
 
 String _won(int v) => v.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
 

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'round_debrief_view.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../services/supabase_service.dart' show SupabaseService;
 import '../services/rpa_unified_prediction.dart' show kRpaActiveModelVersion;
 
 import 'admin_lotto_round_screen.dart';
@@ -1457,18 +1458,25 @@ class _BriefingDetailScreenState extends State<BriefingDetailScreen> {
             child: const Text('본 브리핑', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFF1A0B4F))),
           ),
           const SizedBox(width: 8),
-          Text('${widget.data.latestRound + 1}회', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800,
-              color: Colors.white.withValues(alpha: 0.85))),
+          // 다음 추첨 회차 · 날짜 — 당첨번호 표 기준 (엔진 학습 회차는 하루 늦을 수 있어 쓰지 않음, 2026-12-06)
+          FutureBuilder<int?>(
+            future: SupabaseService.getLatestNumbersRound('lotto'),
+            builder: (context, snap) {
+              final r = (snap.data ?? widget.data.latestRound) + 1;
+              return Text(briefingRoundLabel(r), key: const ValueKey('hero_round'),
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Colors.white.withValues(alpha: 0.9)));
+            },
+          ),
         ]),
         const SizedBox(height: 10),
         const Text('마스터, 이번 회차 본 브리핑입니다', style: TextStyle(fontSize: 21, height: 1.25,
             fontWeight: FontWeight.w900, color: Colors.white)),
         const SizedBox(height: 4),
-        Text('구매할 번호부터 확인하시고, 아래로 제미나이 가설 · 추천 명당 · 지방장 연구 순서로 보고드립니다.',
+        Text('번호 한 묶음(제미나이 · 비인기 · 안겹침)부터 확인하시고, 아래로 추천 명당 · 지방장 연구 순서로 보고드립니다.',
             style: TextStyle(fontSize: 12, height: 1.45, color: Colors.white.withValues(alpha: 0.82))),
         const SizedBox(height: 12),
         Wrap(spacing: 6, runSpacing: 6, children: [
-          pill('구매할 번호 15세트'), pill('제미나이 가설'), pill('추천 명당'), pill('지방장 연구'), pill('엔진 복기'),
+          pill('제미나이'), pill('비인기'), pill('안겹침'), pill('추천 명당'), pill('지방장 연구'), pill('엔진 복기'),
         ]),
       ]),
     );
@@ -1575,4 +1583,10 @@ class _BriefingItemCardState extends State<_BriefingItemCard> {
       ]),
     );
   }
+}
+
+/// '1254회 · 12/12(토) 추첨' — 1회 = 2002-12-07(토)부터 매주 (순수 함수)
+String briefingRoundLabel(int round) {
+  final d = DateTime.utc(2002, 12, 7).add(Duration(days: 7 * (round - 1)));
+  return '$round회 · ${d.month}/${d.day}(토) 추첨';
 }

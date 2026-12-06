@@ -100,25 +100,26 @@ class _MasterBriefingSectionState extends State<MasterBriefingSection> {
               onPressed: _reload,
             ),
           ]),
-          Text('살 번호는 ④ 제미나이 5세트 + ② 비인기 5세트 = 10세트(만원)입니다. 추첨 후 회차 검증은 ①~④ 20세트 모두 채점합니다.',
+          Text('이번 회차 번호는 아래 한 묶음에 모았습니다 — 제미나이 · 비인기 · 안겹침 각 5세트. 추첨 후 회차 검증은 모두 채점합니다.',
               style: TextStyle(fontSize: 10.5, color: Colors.grey.shade600)),
           const SizedBox(height: 6),
-          // 제미나이 이번 주 진척도 (월~금 나눠 돌리기) — 제미나이 추천번호 위
+          // 제미나이 이번 주 진척도 (화~금 나눠 돌리기)
           const AiWeekProgress(),
           const SizedBox(height: 8),
-          // 제미나이 추천번호 자리 — 7183 에이전트 (예전 가설 트랙 번호를 대체, 구매할 번호 세트보다 위)
-          Agent7183Card(key: ValueKey('a7183_${b.targetRound}'), target: b.targetRound, released: open,
-              footer: BriefingDeskMemo(area: 'hypothesis', target: b.targetRound)),
-          const SizedBox(height: 12),
-          // 살 번호 10세트(만원) = 위 ④ 제미나이 5 + ② 비인기 5 — 2026-11-30 사용자 결정. ① · ③ 은 아래 '참고'(채점은 계속)
+          // 번호 한 묶음 (2026-12-06 사용자 지시) — ④ 제미나이(7183) → ② 비인기 → ⑤ 안겹침 순서
           BriefingSection(
             key: const ValueKey('buy_section'),
-            title: '구매할 번호 — ${b.targetRound}회 · 10세트 (만원)',
-            subtitle: '위 ④ 제미나이 5세트 + ② 비인기 5세트 = 10세트',
-            icon: Icons.shopping_cart_rounded,
+            title: '이번 회차 번호 — ${b.targetRound}회 · 15세트',
+            subtitle: '제미나이 5 · 비인기 5 · 안겹침 5 (안겹침은 앞 두 가지가 덜 쓴 번호로 채움)',
+            icon: Icons.confirmation_number_rounded,
             color: const Color(0xFFD84315),
             children: [
               WeeklyCheckCard(key: ValueKey('weekly_${b.targetRound}'), target: b.targetRound),
+              // 제미나이 — 7183 에이전트
+              Agent7183Card(key: ValueKey('a7183_${b.targetRound}'), target: b.targetRound, released: open,
+                  footer: BriefingDeskMemo(area: 'hypothesis', target: b.targetRound)),
+              const SizedBox(height: 10),
+              // 비인기
               if (!open || !popOpen)
                 _areaPlaceholder('2', '${b.targetRound}회 비인기 추천조합', kPopularityColor,
                     '${b.targetRound}회 비인기 번호는 ${b.release?.popularityLabel ?? '수요일 0시'}에 공개됩니다.')
@@ -127,14 +128,14 @@ class _MasterBriefingSectionState extends State<MasterBriefingSection> {
               else
                 PopularityPicksCard(no: '2', target: b.targetRound, pop: b.popularity!,
                     footer: BriefingDeskMemo(area: 'popularity', target: b.targetRound)),
+              const SizedBox(height: 10),
+              // 안겹침
+              NoOverlapCard(key: ValueKey('no_overlap_${b.targetRound}'), target: b.targetRound, released: open),
               const SizedBox(height: 8),
-              Text('모든 조합의 1등 확률은 같습니다(1/8,145,060). 10세트 중 하나라도 5등 이상일 확률 약 21%.',
+              Text('모든 조합의 1등 확률은 같습니다(1/8,145,060). 15세트 중 하나라도 5등 이상일 확률 약 31%.',
                   style: TextStyle(fontSize: 10.5, color: Colors.grey.shade700)),
             ],
           ),
-          const SizedBox(height: 12),
-          // ⑤ 안겹침 추천번호 (2026-12-05) — 살 번호 10세트와 따로, 채점은 같이
-          NoOverlapCard(key: ValueKey('no_overlap_${b.targetRound}'), target: b.targetRound, released: open),
           const SizedBox(height: 12),
           _storeCard(b, '4'),
         ]));

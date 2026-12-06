@@ -94,16 +94,19 @@ class AiDeptStatus {
   final Set<String> activeParts;
   const AiDeptStatus(this.items, this.request, {this.week = const {}, this.nextRound = 0, this.activeParts = const {}});
 
-  /// 이번 주 월요일 0시 KST
+  /// 이번 주 월요일 0시 KST — 토요일 20시(추첨 마감) 뒤 · 일요일은 이미 다음 회차 주로 본다 (2026-12-06 사용자 지시: 토요일 지나면 지난주 것은 닫기)
   static DateTime weekStart(DateTime now) {
     final k = now.toUtc().add(const Duration(hours: 9));
-    return DateTime.utc(k.year, k.month, k.day).subtract(Duration(days: k.weekday - 1, hours: 9));
+    final mon = DateTime.utc(k.year, k.month, k.day).subtract(Duration(days: k.weekday - 1, hours: 9));
+    final next = k.weekday == DateTime.sunday || (k.weekday == DateTime.saturday && k.hour >= 20);
+    return next ? mon.add(const Duration(days: 7)) : mon;
   }
 
   /// 요일별 상태 (월~금) — 17:05 부터 2시간마다 다음 날 05:05 까지 시도하므로, 다음 날 06:30 이 지나도 기록이 없으면 '안 돎'
   List<AiDayState> weekStates(DateTime now) {
     final k = now.toUtc().add(const Duration(hours: 9));
-    final passed = k.subtract(const Duration(hours: 6, minutes: 30)).weekday - 1; // 재시도 창까지 끝난 요일 수 (서버 plan_day 와 같은 기준)
+    // 재시도 창까지 끝난 요일 수 (서버 plan_day 와 같은 기준) — 새 주가 아직 안 시작했으면(토 추첨 뒤 · 일) 0
+    final passed = now.isBefore(weekStart(now)) ? 0 : k.subtract(const Duration(hours: 6, minutes: 30)).weekday - 1;
     return [
       for (final d in kAiWeekPlan)
         () {
@@ -151,7 +154,8 @@ class AiDeptStatus {
     final items = <AiDeptItem>[];
     final since = weekStart(now ?? DateTime.now());
     final week = <String, bool?>{
-      'a7183': a7183 == null ? null : (a7183['source'] == 'gemini' || a7183['source'] == 'claude'),
+      // 화요일 17시 전 대기는 아직 안 돈 것 (실패 아님)
+      'a7183': a7183 == null || '${a7183['ai_error']}'.contains('화요일 17시') ? null : (a7183['source'] == 'gemini' || a7183['source'] == 'claude'),
       'review': review == null ? null : review['source'] == 'gemini',
     };
     for (final (kind, part) in [('ai_direction', 'direction'), ('ai_pension', 'pension'), ('ai_speetto', 'speetto')]) {

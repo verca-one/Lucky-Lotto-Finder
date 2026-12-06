@@ -5,6 +5,7 @@ import 'package:flutter_app/services/research/ai_dept_status.dart';
 import 'package:flutter_app/widgets/ai_dept_card.dart';
 import 'package:flutter_app/widgets/ai_week_progress.dart';
 import 'package:flutter_app/widgets/briefing_top_reports.dart';
+import 'package:flutter_app/screens/admin_screen.dart' show briefingRoundLabel;
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -42,6 +43,21 @@ void main() {
       'run_started_at': '2026-11-26T07:09:00Z', 'run_ended_at': '2026-11-26T07:43:10Z'});
     expect(AiRequest.fmt(done.elapsed(DateTime.utc(2026, 11, 27))), '34분 10초');
     expect(AiRequest.fmt(const Duration(hours: 1, minutes: 5)), '1시간 5분');
+  });
+
+  test('토요일 추첨(20시) 뒤 · 일요일은 다음 회차 주 — 지난주 결과는 닫고 모두 대기', () {
+    final sat21 = DateTime.utc(2026, 12, 5, 12); // 토 21:00 KST
+    expect(AiDeptStatus.weekStart(sat21), DateTime.utc(2026, 12, 6, 15)); // 다음 월 0시 KST
+    expect(AiDeptStatus.weekStart(DateTime.utc(2026, 12, 5, 10)), DateTime.utc(2026, 11, 29, 15)); // 토 19:00 = 이번 주
+    final st = AiDeptStatus.fromRows(
+        a7183: {'source': 'rule', 'ai_error': '1254회 ④ 번호는 화요일 17시(KST)에 제미나이가 뽑습니다'}, review: null, nextRound: 1254,
+        runs: [{'kind': 'ai_direction', 'status': 'ok', 'created_at': '2026-12-02T17:00:00Z'}], now: DateTime.utc(2026, 12, 6, 3));
+    expect(st.weekStates(DateTime.utc(2026, 12, 6, 3)), [AiDayState.wait, AiDayState.wait, AiDayState.wait, AiDayState.wait]);
+  });
+
+  test('본 브리핑 머리 회차 · 날짜', () {
+    expect(briefingRoundLabel(1254), '1254회 · 12/12(토) 추첨');
+    expect(briefingRoundLabel(1253), '1253회 · 12/5(토) 추첨');
   });
 
   test('7183 — 화요일 17시 전 대기는 실패가 아님', () {
