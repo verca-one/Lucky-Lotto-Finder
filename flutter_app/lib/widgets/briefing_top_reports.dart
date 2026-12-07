@@ -152,11 +152,13 @@ List<String> pipelineWarnings(PipelineSnapshot s, DateTime nowUtc) {
   final out = <String>[];
   final prizeLate = (s.prizeLatest ?? 0) < s.latestWin && since > const Duration(hours: 24);
   if (prizeLate) {
-    out.add('당첨자 수 ${s.latestWin}회 미수집 (저장된 최신 ${s.prizeLatest ?? '-'}회) — 제미나이 가설 · 비인기 번호가 대기 중입니다.');
+    out.add('당첨자 수 ${s.latestWin}회 미수집 (저장된 최신 ${s.prizeLatest ?? '-'}회) — 비인기 · 안겹침 번호가 기다립니다. 서버가 다시 수집합니다.');
   }
-  final released = since > const Duration(days: 1, hours: 9, minutes: 25); // 월 0시 KST + 6시간 ≈ 토 20:35 + 33시간 25분
-  if (released && !s.hasHypothesis) out.add('④ 제미나이 가설 $next회 번호 미등록${prizeLate ? ' (당첨자 수 대기)' : ''}');
-  if (released && !s.hasPopularity) out.add('② 비인기 $next회 번호 미등록${prizeLate ? ' (당첨자 수 대기)' : ''}');
+  // 요일별 뽑기(2026-12-03) — ④ 제미나이 화 17시 · ② 비인기 수 0시. 그 뒤 6시간이 지나도 없을 때만 경고 (토 20:35 기준)
+  final g4Late = since > const Duration(days: 3, hours: 2, minutes: 25); // 화 23:00 KST
+  final popLate = since > const Duration(days: 3, hours: 9, minutes: 25); // 수 06:00 KST
+  if (g4Late && !s.hasHypothesis) out.add('④ 제미나이 $next회 번호 미등록 (화요일 17시 뽑기)');
+  if (popLate && !s.hasPopularity) out.add('② 비인기 $next회 번호 미등록${prizeLate ? ' (당첨자 수 대기)' : ''}');
   if (s.reviewSource == 'rule') {
     out.add('추천번호 복기(${s.latestWin}회) — ${_aiErrorText(s.reviewError)}로 제미나이 대신 기본 규칙이 보완 규칙을 냈습니다. 다음 실행 때 제미나이로 다시 시도합니다.');
   }
@@ -245,7 +247,7 @@ class _PipelineAlertReportState extends State<PipelineAlertReport> {
         ]),
         for (final x in w)
           Text('• $x', style: const TextStyle(fontSize: 12, height: 1.45, fontWeight: FontWeight.w700, color: Colors.black87)),
-        if (w.any((x) => x.contains('제미나이')))
+        if (w.any((x) => x.startsWith('제미나이') || x.contains('복기') || x.startsWith('④')))
           const Padding(
             key: ValueKey('pipeline_alert_refresh_hint'),
             padding: EdgeInsets.only(top: 6),

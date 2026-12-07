@@ -126,14 +126,16 @@ void main() {
     expect(find.byKey(const ValueKey('fav_star_E')), findsOneWidget); // ★ 즐겨찾기
   });
 
-  test('연구 흐름 경고 — 당첨자 수 하루 넘게 미수집 · 월 0시+6시간 뒤 가설/비인기 미등록 · 복기 제미나이 실패', () {
+  test('연구 흐름 경고 — 당첨자 수 하루 넘게 미수집 · ④ 화 17시 · ② 수 0시 뒤 6시간 넘게 미등록 · 복기 제미나이 실패', () {
     DateTime nov(int d, int h) => DateTime.utc(2026, 11, d, h).subtract(const Duration(hours: 9)); // KST
     const stuck = PipelineSnapshot(latestWin: 1250, prizeLatest: 1248, hasHypothesis: false, hasPopularity: false);
     expect(pipelineWarnings(stuck, nov(15, 10)), isEmpty); // 추첨(11/14 20:35) 뒤 하루 안 됨
     final day = pipelineWarnings(stuck, nov(15, 22));
-    expect(day, ['당첨자 수 1250회 미수집 (저장된 최신 1248회) — 제미나이 가설 · 비인기 번호가 대기 중입니다.']);
-    final mon = pipelineWarnings(stuck, nov(16, 8));
-    expect(mon.sublist(1), ['④ 제미나이 가설 1251회 번호 미등록 (당첨자 수 대기)', '② 비인기 1251회 번호 미등록 (당첨자 수 대기)']);
+    expect(day, ['당첨자 수 1250회 미수집 (저장된 최신 1248회) — 비인기 · 안겹침 번호가 기다립니다. 서버가 다시 수집합니다.']);
+    expect(pipelineWarnings(stuck, nov(16, 8)).length, 1); // 월요일 — ④ · ② 는 아직 뽑는 날이 아님
+    expect(pipelineWarnings(stuck, nov(18, 0)).sublist(1), ['④ 제미나이 1251회 번호 미등록 (화요일 17시 뽑기)']); // 수 0시 (화 17시 + 7시간)
+    expect(pipelineWarnings(stuck, nov(18, 7)).sublist(1),
+        ['④ 제미나이 1251회 번호 미등록 (화요일 17시 뽑기)', '② 비인기 1251회 번호 미등록 (당첨자 수 대기)']); // 수 07시
     final rv = pipelineWarnings(const PipelineSnapshot(latestWin: 1250, prizeLatest: 1250, reviewSource: 'rule',
         reviewError: "Gemini API 오류: InternalServerError — Error code: 503 - high demand"), nov(17, 9));
     expect(rv.single, startsWith('추천번호 복기(1250회) — 제미나이 서버 붐빔(503)로'));
@@ -141,7 +143,7 @@ void main() {
   });
 
   testWidgets('연구 흐름 경고 상자 — 문제 있을 때만 보임', (tester) async {
-    final now = DateTime.utc(2026, 11, 16, 0);
+    final now = DateTime.utc(2026, 11, 17, 15); // 수 0시 KST — 화 17시 뒤 6시간 지남
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: PipelineAlertReport(clock: () => now,
         loader: () async => const PipelineSnapshot(latestWin: 1250, prizeLatest: 1250)))));
     await tester.pump();
@@ -150,6 +152,6 @@ void main() {
         loader: () async => const PipelineSnapshot(latestWin: 1250, prizeLatest: 1248, hasHypothesis: false)))));
     await tester.pump();
     expect(find.byKey(const ValueKey('pipeline_alert_report')), findsOneWidget);
-    expect(find.textContaining('④ 제미나이 가설 1251회 번호 미등록'), findsOneWidget);
+    expect(find.textContaining('④ 제미나이 1251회 번호 미등록'), findsOneWidget);
   });
 }

@@ -113,6 +113,20 @@ def collect(from_round, to_round, keep_newer=False):
     return [rows[k] for k in sorted(rows)]
 
 
+def db_latest_round():
+    """우리 DB 의 최신 추첨 회차 (lotto_winning_numbers, 읽기만) — 없거나 실패면 None"""
+    url, key = os.getenv("SUPABASE_URL"), os.getenv("SUPABASE_KEY")
+    if not url or not key:
+        return None
+    try:
+        from supabase import create_client
+        r = create_client(url, key).table("lotto_winning_numbers").select("round").order("round", desc=True).limit(1).execute()
+        return int(r.data[0]["round"]) if r.data else None
+    except Exception as e:
+        print(f"[warn] DB 최신 회차 조회 실패: {e}", file=sys.stderr)
+        return None
+
+
 def upload(rows):
     url, key = os.getenv("SUPABASE_URL"), os.getenv("SUPABASE_KEY")
     if not url or not key:
@@ -154,8 +168,13 @@ def main():
     to_round = a.to_round
     if to_round is None:
         s = session_with_warmup()
-        latest = fetch_page(s, {"srchDir": "latest", "srchCursorLtEpsd": "9999"}) or fetch_page(s, {"srchDir": "center", "srchLtEpsd": "1244"})
-        to_round = max(to_int(it.get("ltEpsd")) or 0 for it in latest) if latest else 1244
+        # '최신' 조회(srchDir=latest)가 빈 목록을 돌려주면 예전엔 1244회 근처(center)로 떨어져 1252회에서 멈췄다
+        # (2026-12-07 — 1253회가 3주째 안 들어옴). 우리 DB 의 최신 추첨 회차를 함께 써서 그 회차 주변을 가져온다.
+        dbl = db_latest_round()
+        latest = fetch_page(s, {"srchDir": "latest", "srchCursorLtEpsd": "9999"})             or fetch_page(s, {"srchDir": "center", "srchLtEpsd": str(dbl or 1244)})
+        site = max(to_int(it.get("ltEpsd")) or 0 for it in latest) if latest else 0
+        to_round = max(site, dbl or 0) or 1244
+        print(f"[latest] 사이트 {site or '-'} · DB {dbl or '-'} → {to_round}회까지", file=sys.stderr)
     from_round = a.from_round if a.latest is None else max(1, to_round - a.latest + 1)
 
     rows = collect(from_round, to_round, keep_newer=a.to_round is None)
