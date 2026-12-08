@@ -43,6 +43,11 @@ import numpy as np
 import research_review_worker as R
 
 VERSION = "a7183-1.1"   # 1.1 (1253회부터): 겹쳐 세기 걷어 냄 · 힘 = 성적(좁음 아님) · 이어받기 표
+# 1.2 (1255회부터, 2026-12-08 사용자 지시): 기본 값에 '회차 테마수' 추가 — 7381 순환 · 주기 등이 테마수에도 자동으로 대어진다.
+#   (1001~1253회 되짚기: 테마수가 7381 순환을 따르는 것은 회차를 섞은 것보다 적었음 — 힘은 성적만큼만 실리므로 손해 없음)
+THEME_FROM = 1255
+USE_THEME = False        # weekly 가 목표 회차로 정함 (되짚기 · selfcheck 는 켜서 확인)
+THEME_KS = tuple(range(2, 23))
 RESULT_TYPE = "agent_7183"
 ROW_VERSION = "a7183"                     # 저장 행 키 (코드 버전이 올라가도 회차당 한 행을 유지)
 REG_ALGO, REG_VERSION = "hypothesis_track", "7183-1.1"   # 브리핑 ④ 자리 — 회차 검증 · 당첨확인이 이 버전을 먼저 고른다
@@ -133,7 +138,19 @@ def bases(A):
     b["앞 두 번호 합"] = A[:, 0] + A[:, 1]
     b["뒤 두 번호 합"] = A[:, 4] + A[:, 5]
     b["맨 앞+맨 뒤"] = A[:, 0] + A[:, 5]
+    if USE_THEME:
+        b["회차 테마수"] = theme_number(A)
     return b
+
+
+def theme_number(A):
+    """회차 테마수 — 2~22 중 '첫째 번호 + 테마수 × n' 이 나머지 5개에 가장 많이 맞는 수. 우연히 맞을 몫(첫째 번호 위
+    남은 범위에서 k 의 배수 칸 비율 × 5)만큼 감점, 같으면 작은 수. 사용자 메모(로또앱_전달_테마수분석)의 정의를 가장 가깝게 옮김
+    (메모 CSV 와 보너스 포함 시 72% 일치 — 메모의 감점식은 적혀 있지 않음). 보너스는 뺌 — 번호를 고를 때는 보너스를 모른다"""
+    d = A[:, 1:] - A[:, :1]
+    room = np.maximum(45 - A[:, 0], 1)
+    sc = np.stack([(d % k == 0).sum(1) - 5 * (room // k) / room for k in THEME_KS], 1)
+    return np.asarray(THEME_KS, dtype=np.int32)[sc.argmax(1)]
 
 
 # (이름, 필요한 앞 회차 수, 계산) — 그 회차 값 cur 와 앞 회차 p1 · 앞앞 회차 p2
@@ -903,12 +920,14 @@ def build_prompt(res, nums, rounds, cyc, prev, scored, ref=None):
 
 
 def weekly(db, a):
+    global USE_THEME
     """이번 회차 흐름 — 세기 → 지난 꿈 채점 → 제미나이 꿈 → 저장"""
     wins = db.all("lotto_winning_numbers", {"select": "round,draw_date,num1,num2,num3,num4,num5,num6", "order": "round"}, key="round")
     rounds = [w["round"] for w in wins]
     assert rounds == list(range(rounds[0], rounds[0] + len(rounds))), "회차가 이어지지 않음"
     nums = np.array([sorted(w[f"num{i}"] for i in range(1, 7)) for w in wins], dtype=np.int32)
     latest, target = rounds[-1], rounds[-1] + 1
+    USE_THEME = target >= THEME_FROM
     now = datetime.now(timezone.utc)
     dd = wins[-1].get("draw_date") or (date(2002, 12, 7) + timedelta(days=7 * (latest - 1))).isoformat()   # 1회 추첨일에서 계산
     # 판매 마감(토 20:00 KST) 뒤에는 만들지 않는다 — 예상은 추첨 전에 고정
@@ -1068,7 +1087,7 @@ def weekly(db, a):
     rows = res["rows"]
     m = [x for r in rows for x in r["m"]]
     payload = {
-        "version": VERSION, "target_round": target, "latest_round": latest, "generated_at": now.isoformat(),
+        "version": "a7183-1.2" if USE_THEME else VERSION, "target_round": target, "latest_round": latest, "generated_at": now.isoformat(),
         "source": by if ai else "rule", "model": model, "ai_error": err,
         "quota_until": None if ai else until,       # 제미나이 한도가 풀리는 시각 — 그때까지 다시 부르지 않음
         "sets": sets, "sets_status": sets_status, "sets_by": sets_by, "sets_note": sets_note, "gold_numbers": gold_numbers,
@@ -1118,6 +1137,12 @@ def weekly(db, a):
 
 
 def selfcheck():
+    global USE_THEME
+    USE_THEME = True
+    # 회차 테마수 — 1001회 6 10 12 14 20 42: 첫째 6 + 2n 이 10 12 14 20 42 다섯 개 모두 → 2 (사용자 CSV 와 같음)
+    assert theme_number(np.array([[6, 10, 12, 14, 20, 42]]))[0] == 2
+    assert theme_number(np.array([[7, 15, 30, 37, 39, 44]]))[0] == 8          # 1004회: 15 · 39 (사용자 CSV 8)
+    assert "회차 테마수" in bases(np.array([[1, 2, 3, 4, 5, 6]]))
     """제미나이 출력 걸러내기 점검 (잘못된 순환 · 번호는 버린다)"""
     assert manual_dream(-1) is None   # 다른 회차 것이면 안 씀
     assert evid([10, 0, 10.0]) == 0.0 and evid([5, 0, 10.0]) == 0.0 and abs(evid([40, 0, 10.0]) - 1.0) < 1e-9   # 우연 이하면 힘 0
