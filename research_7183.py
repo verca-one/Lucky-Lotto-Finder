@@ -48,6 +48,9 @@ VERSION = "a7183-1.1"   # 1.1 (1253회부터): 겹쳐 세기 걷어 냄 · 힘 =
 THEME_FROM = 1255
 USE_THEME = False        # weekly 가 목표 회차로 정함 (되짚기 · selfcheck 는 켜서 확인)
 THEME_KS = tuple(range(2, 23))
+# 1.2 (1255회부터, 2026-12-08 사용자 지시): 법칙 점수가 똑같은 조합끼리는 사람들이 덜 사는 조합을 먼저 (② 인기도 모델을 읽어서만 씀)
+#   — 법칙 점수는 하나도 내주지 않고 당첨 시 몫만 키움 (1254회 상황 계산: 몫 0.98배 → 1.11배, 법칙 점수 0.62 그대로)
+POP_FROM = 1255
 RESULT_TYPE = "agent_7183"
 ROW_VERSION = "a7183"                     # 저장 행 키 (코드 버전이 올라가도 회차당 한 행을 유지)
 REG_ALGO, REG_VERSION = "hypothesis_track", "7183-1.1"   # 브리핑 ④ 자리 — 회차 검증 · 당첨확인이 이 버전을 먼저 고른다
@@ -432,9 +435,10 @@ def spread_weights(items, mode_w):
     return [mode_w[m] / fam_n[family(bn)] if ok else 0.0 for (m, bn, _), ok in zip(items, keep)]
 
 
-def top_sets(score, sample, past):
+def top_sets(score, sample, past, tie=None):
+    """점수 높은 순 · 서로 MAX_OVERLAP 개 이하로 겹치게 5세트. tie = 같은 점수 안에서 작은 것 먼저 (인기도)"""
     out = []
-    for j in np.argsort(-score, kind="stable"):
+    for j in (np.lexsort((tie, -score)) if tie is not None else np.argsort(-score, kind="stable")):
         c = tuple(int(v) for v in sample[j])
         if c in past or any(len(set(c) & set(o)) > MAX_OVERLAP for o in out):
             continue
@@ -494,6 +498,18 @@ def load_ref(db, target):
     return out
 
 
+def popularity_of(sample, prev):
+    """조합별 인기도 예측 (② research_popularity 의 모델 · 특징을 읽어서만 씀 — 코드 · 결과는 건드리지 않음). 실패하면 None"""
+    try:
+        import research_popularity as P
+        data = P.load_rounds(P.Db(os.environ["SUPABASE_URL"], os.environ["SUPABASE_KEY"]))
+        model = P.Model().fit(P.mat(data), np.log([r["R4"] for r in data]))
+        return model.predict(np.array([[P.features([int(v) for v in s], prev)[k] for k in P.FEATURES] for s in sample], float))
+    except Exception as e:  # 인기도를 못 구해도 번호는 지금 규칙대로 뽑는다
+        print(f"[7183] 인기도 계산 실패 — 같은 점수는 예전 순서대로: {type(e).__name__} {e}", file=sys.stderr)
+        return None
+
+
 def make_sets(ctx, trusted=(), ref_w=None):
     """다음 회차 번호 5세트 — 성적이 우연을 넘은 방식의 법칙(힘 = 성적) + 꿈이 믿는 법칙(힘 W_TRUST) + 조수 후보 숫자
     + 참고 번호(①③) 숫자 힘"""
@@ -506,7 +522,7 @@ def make_sets(ctx, trusted=(), ref_w=None):
     score += ctx["cand_w"][ctx["sample"]].sum(1)
     if ref_w is not None:
         score += ref_w[ctx["sample"]].sum(1)
-    return top_sets(score, ctx["sample"], ctx["past"])
+    return top_sets(score, ctx["sample"], ctx["past"], ctx.get("pop"))
 
 
 def run(nums, rounds, start, cycles=None, reg=None):
@@ -980,7 +996,10 @@ def weekly(db, a):
     cycles = [{k: c[k] for k in ("name", "digits", "by", "registered_round", "why") if k in c} for c in cycles]
 
     def count(cl):
-        return run(nums, rounds, a.start, {c["name"]: c["digits"] for c in cl}, {c["name"]: c["registered_round"] for c in cl})
+        r = run(nums, rounds, a.start, {c["name"]: c["digits"] for c in cl}, {c["name"]: c["registered_round"] for c in cl})
+        if target >= POP_FROM:   # 같은 법칙 점수 안에서는 덜 사는 조합 먼저
+            r["ctx"]["pop"] = popularity_of(r["ctx"]["sample"], [int(v) for v in nums[-1]])
+        return r
 
     res = count(cycles)
     hist = bases(nums)
@@ -1087,7 +1106,8 @@ def weekly(db, a):
     rows = res["rows"]
     m = [x for r in rows for x in r["m"]]
     payload = {
-        "version": "a7183-1.2" if USE_THEME else VERSION, "target_round": target, "latest_round": latest, "generated_at": now.isoformat(),
+        "version": "a7183-1.2" if USE_THEME else VERSION, "target_round": target,
+        "pop_tiebreak": target >= POP_FROM and res["ctx"].get("pop") is not None,   # 같은 법칙 점수면 비인기 먼저 "latest_round": latest, "generated_at": now.isoformat(),
         "source": by if ai else "rule", "model": model, "ai_error": err,
         "quota_until": None if ai else until,       # 제미나이 한도가 풀리는 시각 — 그때까지 다시 부르지 않음
         "sets": sets, "sets_status": sets_status, "sets_by": sets_by, "sets_note": sets_note, "gold_numbers": gold_numbers,
@@ -1143,6 +1163,9 @@ def selfcheck():
     assert theme_number(np.array([[6, 10, 12, 14, 20, 42]]))[0] == 2
     assert theme_number(np.array([[7, 15, 30, 37, 39, 44]]))[0] == 8          # 1004회: 15 · 39 (사용자 CSV 8)
     assert "회차 테마수" in bases(np.array([[1, 2, 3, 4, 5, 6]]))
+    # 같은 점수면 tie(인기도) 작은 것 먼저 · 점수가 다르면 점수 먼저
+    _s = np.array([[1, 2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 12], [13, 14, 15, 16, 17, 18]])
+    assert top_sets(np.array([1.0, 1.0, 2.0]), _s, set(), np.array([0.9, 0.1, 5.0]))[:2] == [[13, 14, 15, 16, 17, 18], [7, 8, 9, 10, 11, 12]]
     """제미나이 출력 걸러내기 점검 (잘못된 순환 · 번호는 버린다)"""
     assert manual_dream(-1) is None   # 다른 회차 것이면 안 씀
     assert evid([10, 0, 10.0]) == 0.0 and evid([5, 0, 10.0]) == 0.0 and abs(evid([40, 0, 10.0]) - 1.0) < 1e-9   # 우연 이하면 힘 0
