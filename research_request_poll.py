@@ -79,6 +79,47 @@ def ai_requests(get, patch, token, repo, now):
             print(f"AI 부서 새로고침 #{r['id']} 실행 중 ({run['status'] if run else '시작 대기'})")
 
 
+# 앱 '수집 현황' [수동 실행] (2026-12-14 사용자 지시 — 크롤링 보호 규칙의 예외): 기존 수집 워크플로를 그대로 한 번 실행 요청만 한다
+CRAWL_WF = {"lotto_numbers": "collect-lotto-numbers.yml", "lotto_stores": "crawl-lotto.yml",
+            "pension_numbers": "collect-pension-numbers.yml", "pension_stores": "crawl-pension.yml"}
+CRAWL_GAP_MIN = 60   # 같은 종류는 이 시간에 한 번만
+
+
+def crawl_plan(reqs, recent, now):
+    """대기 요청 → [(요청 id 들, 종류, 실행할지)] (순수 함수). recent = 종류별 마지막 실행 요청 시각"""
+    out = []
+    for kind in CRAWL_WF:
+        ids = [r["id"] for r in reqs if r["kind"] == kind]
+        if ids:
+            last = recent.get(kind)
+            out.append((ids, kind, last is None or now - last > timedelta(minutes=CRAWL_GAP_MIN)))
+    return out
+
+
+def crawl_requests(get, patch, token, repo, now):
+    try:
+        reqs = get("crawl_run_requests", {"select": "id,kind", "status": "eq.pending", "order": "id"})
+        done = get("crawl_run_requests", {"select": "kind,dispatched_at", "status": "eq.dispatched", "order": "dispatched_at.desc", "limit": "20"})
+    except requests.HTTPError as e:
+        print(f"crawl_run_requests 없음 또는 조회 실패 — 건너뜀 ({e.response.status_code})")
+        return
+    recent = {}
+    for r in done:
+        recent.setdefault(r["kind"], datetime.fromisoformat(r["dispatched_at"].replace("Z", "+00:00")))
+    for ids, kind, go in crawl_plan(reqs, recent, now):
+        f = {"id": f"in.({','.join(map(str, ids))})"}
+        if not go:
+            patch("crawl_run_requests", f, {"status": "skipped"})
+            print(f"수집 수동 실행 {kind} — {CRAWL_GAP_MIN}분 안에 이미 실행해 건너뜀")
+            continue
+        res = requests.post(f"https://api.github.com/repos/{repo}/actions/workflows/{CRAWL_WF[kind]}/dispatches",
+                            headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"},
+                            json={"ref": "main"}, timeout=30)
+        ok = res.status_code == 204
+        patch("crawl_run_requests", f, {"status": "dispatched" if ok else "failed", "dispatched_at": now.isoformat()})
+        print(f"수집 수동 실행 {kind} → {CRAWL_WF[kind]} {'요청함' if ok else f'실패 {res.status_code}'}")
+
+
 def main():
     url, key = os.environ.get("SUPABASE_URL", ""), os.environ.get("SUPABASE_KEY", "")
     token, repo = os.environ.get("GH_TOKEN", ""), os.environ.get("GITHUB_REPOSITORY", "")
@@ -149,6 +190,7 @@ def main():
             print(f"{t}회 {name} 실행 요청")
 
     ai_requests(get, patch, token, repo, now)
+    crawl_requests(get, patch, token, repo, now)
 
 
 if __name__ == "__main__":

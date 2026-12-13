@@ -30,12 +30,21 @@ void main() {
     expect(collectLine('연금', card('pension', 340, 29, RoundStatus.scheduled), kst(29, 10, 0)).$1, '연금 340회 — 추첨 전');
   });
 
-  testWidgets('수집 현황 상자 — 지연이면 주황 · 안내', (tester) async {
+  testWidgets('수집 현황 상자 — 지연이면 주황 · 안내 · 늦은 수집만 [수동 실행] → 요청', (tester) async {
+    final asked = <String>[];
+    expect(crawlKind(card('lotto', 1248, 31, RoundStatus.awaiting), kst(31, 23, 59)), 'lotto_numbers');
+    expect(crawlKind(card('lotto', 1248, 31, RoundStatus.numbersReady), kst(31, 22, 0)), isNull); // 아직 3시간 안 됨
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: CollectStatusReport(
       clock: () => kst(31, 23, 59),
+      requester: (k) async => asked.add(k),
       loader: () async => [('로또', card('lotto', 1248, 31, RoundStatus.numbersReady)), ('연금', card('pension', 339, 29, RoundStatus.complete))],
     ))));
     await tester.pump();
+    expect(find.byKey(const ValueKey('crawl_run_pension_stores')), findsNothing); // 수집 끝난 쪽은 버튼 없음
+    await tester.tap(find.byKey(const ValueKey('crawl_run_lotto_stores')));
+    await tester.pump();
+    expect(asked, ['lotto_stores']);
+    expect(find.textContaining('로또 요청됨'), findsOneWidget);
     expect(find.byKey(const ValueKey('collect_status_report')), findsOneWidget);
     expect(find.textContaining('로또 1248회 — 당첨번호 ✓ · 판매점 수집 대기'), findsOneWidget);
     expect(find.text('• 연금 339회 — 당첨번호 ✓ · 판매점 ✓ 수집 완료'), findsOneWidget);

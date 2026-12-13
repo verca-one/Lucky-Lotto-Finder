@@ -38,11 +38,20 @@ String _ago(Duration d) {
   };
 }
 
+/// 늦은 수집의 수동 실행 종류 (순수 함수) — 당첨번호가 없으면 번호 수집, 번호만 있으면 판매점 수집. 늦지 않았으면 null
+///   서버 research_request_poll.CRAWL_WF 와 짝
+String? crawlKind(RoundCardInfo c, DateTime nowUtc) {
+  if (!collectLine('', c, nowUtc).$2) return null;
+  return '${c.type}_${c.status == RoundStatus.awaiting ? 'numbers' : 'stores'}';
+}
+
 class CollectStatusReport extends StatefulWidget {
+  /// 테스트용: 수동 실행 요청
+  final Future<void> Function(String kind)? requester;
   /// 테스트용: 게임별 회차 카드
   final Future<List<(String, RoundCardInfo)>> Function()? loader;
   final DateTime Function()? clock;
-  const CollectStatusReport({super.key, this.loader, this.clock});
+  const CollectStatusReport({super.key, this.loader, this.clock, this.requester});
   @override
   State<CollectStatusReport> createState() => _CollectStatusReportState();
 }
@@ -50,6 +59,17 @@ class CollectStatusReport extends StatefulWidget {
 class _CollectStatusReportState extends State<CollectStatusReport> {
   List<(String, RoundCardInfo)>? _cards;
   DateTime? _at;
+  final _asked = <String>{}; // 이번에 요청한 종류
+
+  /// [수동 실행] — 요청 표에 한 줄 (서버가 10분 안에 기존 수집 작업을 그대로 한 번 실행)
+  Future<void> _ask(String kind) async {
+    try {
+      await (widget.requester ?? (k) => Supabase.instance.client.from('crawl_run_requests').insert({'kind': k}))(kind);
+      if (mounted) setState(() => _asked.add(kind));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text('요청 실패 — research_v16_crawl_requests.sql 실행이 필요할 수 있습니다 ($e)')));
+    }
+  }
 
   @override
   void initState() {
@@ -117,8 +137,21 @@ class _CollectStatusReportState extends State<CollectStatusReport> {
           Text('• $s', style: TextStyle(fontSize: 12, height: 1.45, fontWeight: bad ? FontWeight.w800 : FontWeight.w600,
               color: bad ? const Color(0xFFBF360C) : Colors.black87)),
         if (late)
-          Text('서버 예약 실행이 밀리는 중입니다. 판매점 크롤러는 그대로 두므로, 오래 늦어지면 수동 실행을 요청하세요.',
+          Text('서버 예약 실행이 밀리는 중입니다. [수동 실행]을 누르면 서버가 10분 안에 기존 수집 작업을 그대로 한 번 돌립니다 (같은 수집은 60분에 한 번).',
               style: TextStyle(fontSize: 10.5, color: Colors.grey.shade800)),
+        for (final (l, card) in cards)
+          if (crawlKind(card, _now()) case final k?)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: FilledButton.icon(
+                key: ValueKey('crawl_run_$k'),
+                style: FilledButton.styleFrom(backgroundColor: c, visualDensity: VisualDensity.compact),
+                onPressed: _asked.contains(k) ? null : () => _ask(k),
+                icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                label: Text(_asked.contains(k) ? '$l 요청됨 — 10분 안에 서버가 실행' : '$l ${k.endsWith('numbers') ? '당첨번호' : '판매점'} 수집 수동 실행',
+                    style: const TextStyle(fontWeight: FontWeight.w800)),
+              ),
+            ),
       ]),
     );
   }

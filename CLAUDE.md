@@ -21,6 +21,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 무슨 일이 있어도 당첨판매점 크롤링과 당첨번호 크롤링은 건드리지 않는다. 코드 · 워크플로 · 실행 일정 · 실행 자체 모두.
 문제가 보여도 고치지 말고 **보고만** 한다. 다른 기능을 고치다가 이쪽이 수정 대상에 들어가면 즉시 멈추고 보고한다.
+예외 하나 (2026-12-14 사용자 승인): 관리자 '수집 현황' 상자의 [수동 실행] — 앱이 `crawl_run_requests` 에 요청을 넣으면 `research_request_poll.py` 가 기존 수집 워크플로를 **그대로 한 번** dispatch 한다(같은 종류 60분에 한 번). 크롤러 코드 · 일정 · 표는 여전히 손대지 않는다.
 - 당첨판매점: `lotto_verca_crawler.py`, `lotto_verca_uploader.py`, `recalculate_*.py`, `update_stats_home.py`,
   `verify_crawl_result.py`, `crawl_log_writer.py`, `.github/workflows/crawl-*.yml`
 - 당첨번호: `lotto_verca_winning_numbers.py`, `lotto_numbers_collector.py`, `pension_numbers_collector.py`,
