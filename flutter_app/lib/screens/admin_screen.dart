@@ -3,6 +3,7 @@ import 'round_debrief_view.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/supabase_service.dart' show SupabaseService;
+import 'admin_briefing_hit_check_screen.dart';
 import '../services/rpa_unified_prediction.dart' show kRpaActiveModelVersion;
 
 import 'admin_lotto_round_screen.dart';
@@ -1355,6 +1356,8 @@ class _BriefingDetailScreenState extends State<BriefingDetailScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           // ── 회차 상황판 — 본 브리핑 전에 훑어보는 보고 (한 덩어리로 묶어 작게)
           _statusBoard(context, [
+            // 지난 회차 채점 — 상자 미리보기에만 있던 줄을 브리핑 안에도 (2026-12-14), 누르면 세트별 당첨확인
+            LastRoundPrizeLine(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminBriefingHitCheckScreen()))),
             const PipelineAlertReport(),
             const AgentHitsReport(),
             const ManualRecommendCard(),

@@ -107,6 +107,8 @@ class AiDeptStatus {
     final k = now.toUtc().add(const Duration(hours: 9));
     // 재시도 창까지 끝난 요일 수 (서버 plan_day 와 같은 기준) — 새 주가 아직 안 시작했으면(토 추첨 뒤 · 일) 0
     final passed = now.isBefore(weekStart(now)) ? 0 : k.subtract(const Duration(hours: 6, minutes: 30)).weekday - 1;
+    // 토 추첨 뒤 · 일요일 — 당첨번호 수집 전이면 지난 회차 7183 결과가 '다음 회차'로 읽혀 화요일이 완료로 보였다 (2026-12-13)
+    if (now.isBefore(weekStart(now))) return [for (final _ in kAiWeekPlan) AiDayState.wait];
     return [
       for (final d in kAiWeekPlan)
         () {

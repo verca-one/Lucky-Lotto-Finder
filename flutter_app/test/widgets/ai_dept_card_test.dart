@@ -53,6 +53,9 @@ void main() {
         a7183: {'source': 'rule', 'ai_error': '1254회 ④ 번호는 화요일 17시(KST)에 제미나이가 뽑습니다'}, review: null, nextRound: 1254,
         runs: [{'kind': 'ai_direction', 'status': 'ok', 'created_at': '2026-12-02T17:00:00Z'}], now: DateTime.utc(2026, 12, 6, 3));
     expect(st.weekStates(DateTime.utc(2026, 12, 6, 3)), [AiDayState.wait, AiDayState.wait, AiDayState.wait, AiDayState.wait]);
+    // 일요일 · 당첨번호 수집 전 — 지난 회차 7183(제미나이 참여)이 '다음 회차'로 읽혀도 화요일을 완료로 세지 않음
+    final stale = AiDeptStatus.fromRows(a7183: {'source': 'gemini'}, review: {'source': 'gemini'}, nextRound: 1254, now: DateTime.utc(2026, 12, 12, 20));
+    expect(stale.weekDone(DateTime.utc(2026, 12, 12, 20)), 0);
   });
 
   test('본 브리핑 머리 회차 · 날짜', () {

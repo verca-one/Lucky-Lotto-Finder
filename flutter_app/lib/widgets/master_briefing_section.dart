@@ -26,6 +26,7 @@ import 'weekly_check_card.dart';
 import '../services/research/set_review.dart';
 import 'ai_week_progress.dart';
 import 'no_overlap_card.dart';
+import 'budget_pick_card.dart';
 
 const _purple = Color(0xFF4527A0);
 
@@ -115,6 +116,24 @@ class _MasterBriefingSectionState extends State<MasterBriefingSection> {
             color: const Color(0xFFD84315),
             children: [
               WeeklyCheckCard(key: ValueKey('weekly_${b.targetRound}'), target: b.targetRound),
+              if (open)
+                BudgetPickCard(
+                  key: ValueKey('budget_${b.targetRound}'),
+                  target: b.targetRound,
+                  onApplied: _reload,
+                  loader: () async {
+                    final t = b.targetRound;
+                    final a = await Agent7183.load(t).catchError((_) => null);
+                    final n = await loadNoOverlap(t).catchError((_) => null);
+                    return [
+                      if (popOpen)
+                        for (final (i, s) in (b.popularity?.picks ?? const <PopularityScore>[]).indexed) ('$t:popularity:$i', '비인기 ${i + 1}', s.set),
+                      for (final (i, s) in (a?.sets ?? const <List<int>>[]).indexed) ('$t:hypothesis:$i', '제미나이 ${i + 1}', s),
+                      for (final (i, e) in ((n?['picks'] as List?) ?? const []).indexed)
+                        ('$t:no_overlap:$i', '안겹침 ${i + 1}', [for (final v in (e as Map)['set'] as List) (v as num).toInt()]..sort()),
+                    ];
+                  },
+                ),
               // 제미나이 — 7183 에이전트
               Agent7183Card(key: ValueKey('a7183_${b.targetRound}'), target: b.targetRound, released: open,
                   footer: BriefingDeskMemo(area: 'hypothesis', target: b.targetRound)),
