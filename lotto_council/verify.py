@@ -11,6 +11,7 @@ import csv, glob, importlib.util, math, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 START = 301
+UNSEEN = 51      # 제안자들이 보지 않고 그대로 적용하는 구간의 시작 (2차부터)
 P = {3: 0.022244, 4: 0.0013646, 5: 0.0000287, 6: 1 / 8145060}   # 한 세트가 정확히 k개 맞을 확률
 
 
@@ -68,7 +69,7 @@ def main():
         mod = importlib.util.module_from_spec(spec)
         try:
             spec.loader.exec_module(mod)
-            for tag, a, b in (("전체", i0, len(draws)), ("앞 절반", i0, mid), ("뒤 절반", mid, len(draws))):
+            for tag, a, b in (("전체", i0, len(draws)), ("앞 절반", i0, mid), ("뒤 절반", mid, len(draws)), (f"안 본 구간 {UNSEEN}~{START - 1}회", i0 - (START - UNSEEN), i0)):
                 out.append(line(f"{name} · {tag}", *run(mod.predict, draws, a, b), b - a))
             nxt = check_sets(mod.predict([(d[1], d[2]) for d in draws]))
             out.append(f"| ↳ {draws[-1][0] + 1}회 번호 | | " + " / ".join(" ".join(map(str, s)) for s in nxt) + " | | | | | | | |")
