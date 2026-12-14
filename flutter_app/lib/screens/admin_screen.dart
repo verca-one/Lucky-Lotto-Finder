@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/supabase_service.dart' show SupabaseService;
 import 'admin_briefing_hit_check_screen.dart';
+import 'admin_three_eyes_screen.dart';
 import '../services/rpa_unified_prediction.dart' show kRpaActiveModelVersion;
 
 import 'admin_lotto_round_screen.dart';
@@ -256,6 +257,19 @@ class _AdminScreenState extends State<AdminScreen> {
                 MaterialPageRoute(builder: (_) => const AdminRpaScreen()),
               );
             }),
+            const SizedBox(height: 12),
+            // ── 삼안엔진 (랜덤확률분석엔진 아래) — 지피티 · 뮤즈 · 클로드 회의 엔진
+            Card(
+              key: const ValueKey('three_eyes_menu'),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              child: ListTile(
+                leading: const Icon(Icons.visibility_rounded, color: Color(0xFF283593), size: 30),
+                title: const Text('삼안엔진', style: TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: const Text('지피티 엔진 · 뮤즈 엔진 · 클로드 엔진 — 관점별 번호와 매주 판정'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminThreeEyesScreen())),
+              ),
+            ),
             const SizedBox(height: 16),
           ],
         ),

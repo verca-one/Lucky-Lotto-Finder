@@ -1,0 +1,34 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_app/screens/admin_three_eyes_screen.dart';
+import 'package:flutter_app/services/research/briefing_hit_check.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+HitGroup g(String key, List<HitSet> sets) => HitGroup(kHitGroups.firstWhere((d) => d.key == key), sets: sets);
+
+void main() {
+  final rounds = [
+    HitRound(round: 1256, groups: [g('council_muse', [const HitSet([2, 6, 9, 26, 32, 33])])]), // 추첨 전
+    HitRound(round: 1255, win: const [2, 6, 32, 40, 41, 42], bonus: 7, groups: [
+      g('council_muse', [const HitSet([2, 6, 9, 26, 32, 33], hits: [2, 6, 32], rank: 5), const HitSet([1, 3, 5, 7, 9, 11])]),
+    ]),
+  ];
+
+  test('엔진 실전 성적 — 추첨 끝난 회차만 · 등록 없는 엔진은 0', () {
+    expect(engineRecord(rounds, 'council_muse'), (1, 2, 3, 1));
+    expect(engineRecord(rounds, 'council_gpt'), (0, 0, 0, 0));
+  });
+
+  testWidgets('삼안엔진 화면 — 세 엔진 · 이번 회차 번호 · 실전 성적', (t) async {
+    t.view.physicalSize = const Size(1080, 4000);
+    t.view.devicePixelRatio = 3;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(home: AdminThreeEyesScreen(loader: () async => rounds)));
+    await t.pumpAndSettle();
+    for (final n in ['지피티 엔진', '뮤즈 엔진', '클로드 엔진']) {
+      expect(find.text(n), findsOneWidget);
+    }
+    expect(find.text('1256회 번호'), findsOneWidget);
+    expect(find.text('실전 성적 — 1회차 · 2세트 · 세트당 1.50개 (우연 0.80) · 3개 이상 1세트'), findsOneWidget);
+    expect(find.textContaining('아직 등록 전'), findsNWidgets(2));
+  });
+}

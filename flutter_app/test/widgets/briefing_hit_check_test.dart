@@ -70,12 +70,12 @@ void main() {
     final card = find.byKey(const ValueKey('hit_round_1247'));
     await tester.scrollUntilVisible(card, 300); // ⑤ 안겹침이 생겨 카드가 길어짐 (2026-12-05)
     expect(card, findsOneWidget);
-    for (final k in ['official', 'popularity', 'purchase', 'hypothesis', 'no_overlap']) {
+    for (final k in ['official', 'popularity', 'purchase', 'hypothesis', 'no_overlap', 'council_muse', 'council_gpt', 'council_claude']) {
       expect(find.descendant(of: card, matching: find.byKey(ValueKey('hit_group_1247_${k}_list'))), findsOneWidget);
     }
     expect(find.descendant(of: card, matching: find.text('① 엔진 추천번호')), findsOneWidget);
     expect(find.descendant(of: card, matching: find.text('5등 1세트 당첨')), findsOneWidget);
-    expect(find.descendant(of: card, matching: find.text('등록 없음')), findsNWidgets(4));
+    expect(find.descendant(of: card, matching: find.text('등록 없음')), findsNWidgets(7));
     expect(find.descendant(of: card, matching: find.text('5등 · 3개 일치')), findsOneWidget);
     expect(find.byKey(const ValueKey('hit_round_1246')), findsNothing);
     await tester.scrollUntilVisible(find.byKey(const ValueKey('hit_past_entry')), 300);

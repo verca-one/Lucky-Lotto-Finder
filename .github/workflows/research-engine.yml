@@ -126,6 +126,13 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
         run: python research_no_overlap.py --publish
+      - name: Council engines (⑥ 뮤즈 · ⑦ 지피티 — AI 회의에서 고정한 두 안을 매주 사전 등록, 판매 마감 전만)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: python research_council.py --publish
       - name: Engine review (중앙 엔진 복기·지방장 성적표·비서 복기 브리핑)
         if: ${{ !cancelled() }}
         continue-on-error: true
