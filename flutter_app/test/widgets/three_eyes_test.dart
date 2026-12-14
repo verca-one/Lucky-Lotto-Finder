@@ -29,7 +29,9 @@ void main() {
             'backtest': [{'avg': 0.847, 'ge3': 40, 'sets': 1250}, {'avg': 0.853, 'ge3': 146, 'sets': 4775}],
           },
         }, logLoader: () async => {
-          'council_muse': [evolveLine(1256, {'status': 'candidate', 'version': 'muse-3', 'reason': '직전 보너스 할인을 줄임'})],
+          'council_muse': [(1256, {'status': 'rejected', 'version': 'muse-3', 'observe': '고정수가 두 번 맞음', 'reason': '직전 보너스 할인을 줄임',
+            'note': '두 구간 모두에서 지금 버전을 넘지 못함',
+            'backtest': {'cur': [{'avg': 0.847}, {'avg': 0.853}], 'new': [{'avg': 0.81}, {'avg': 0.86}]}})],
         })));
     await t.pumpAndSettle();
     for (final n in ['지피티 엔진', '뮤즈 엔진', '클로드 엔진']) {
@@ -38,15 +40,19 @@ void main() {
     expect(find.text('1256회 번호'), findsOneWidget);
     expect(find.text('실전 성적 — 1회차 · 2세트 · 세트당 1.50개 (우연 0.80) · 3개 이상 1세트'), findsOneWidget);
     expect(find.textContaining('아직 등록 전'), findsNWidgets(2));
-    expect(find.textContaining('1256회 · 후보 등록 muse-3'), findsOneWidget);
-    expect(find.text('1256회 근거 — 직전 보너스 23 · 고정수 2 · 6 · 32 (5세트 모두에 들어감)'), findsOneWidget);
-    expect(find.text('2 ★ (5)'), findsOneWidget);
-    expect(find.text('38회'), findsOneWidget);
-    expect(find.text('14.1%'), findsOneWidget);
-    expect(find.textContaining('51~300회 0.847 · 40/1250'), findsOneWidget);
-    expect(find.textContaining('조수: 직전 보너스 할인을 줄임'), findsOneWidget);
-    expect(find.textContaining('아직 없음 — 일요일마다 조수가'), findsNWidgets(2));
+    expect(find.textContaining('연구소: 1256회 · 조수 안 탈락'), findsOneWidget);
     expect(evolveLine(1264, {'status': 'promoted', 'version': 'muse-3', 'note': '실전 8회차 — 후보 0.90개 · 지금 버전 0.80개'}),
         '1264회 · 새 버전 muse-3 로 올림 — 실전 8회차 — 후보 0.90개 · 지금 버전 0.80개');
+    // 연구소 화면 — 번호 근거 표 · 실전 기록 · 연구 기록
+    await t.tap(find.byKey(const ValueKey('eye_lab_council_muse')));
+    await t.pumpAndSettle();
+    expect(find.text('뮤즈 엔진 연구소'), findsOneWidget);
+    expect(find.text('1256회 근거 — 직전 보너스 23 · 고정수 2 · 6 · 32 (5세트 모두에 들어감)'), findsOneWidget);
+    expect(find.text('2 ★ (5)'), findsOneWidget);
+    expect(find.text('14.1%'), findsOneWidget);
+    expect(find.textContaining('51~300회 0.847 · 40/1250'), findsOneWidget);
+    expect(find.text('1255회: 3개(5등) · 0개'), findsOneWidget);
+    expect(find.text('관찰: 고정수가 두 번 맞음'), findsOneWidget);
+    expect(find.text('채점(51~300회 / 301회~, 세트당 맞은 개수): 지금 0.847 / 0.853 → 고친 안 0.810 / 0.860'), findsOneWidget);
   });
 }

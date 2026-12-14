@@ -30,29 +30,31 @@ const kThreeEyes = [
   return (r, s, m, w);
 }
 
-/// 발전 기록 한 줄 (순수 함수) — 서버 research_council_evolve.py 가 남긴 payload
+/// 연구 기록 한 건 (서버 research_council_evolve.py 가 남긴 payload)
+typedef LabEntry = (int round, Map<String, dynamic> payload);
+
+const kLabStatus = {'candidate': '후보 등록', 'promoted': '새 버전으로 올림', 'dropped': '후보 버림', 'rejected': '탈락'};
+
+/// 연구 기록 한 줄 요약 (순수 함수)
 String evolveLine(int round, Map<String, dynamic> p) {
   final v = '${p['version'] ?? ''}';
-  final why = '${p['reason'] ?? ''}'.trim();
   final note = '${p['note'] ?? ''}'.trim();
-  final head = switch ('${p['status']}') {
-    'candidate' => '후보 등록 $v — 두 구간 채점 통과, 실전 8회차 동안 지금 버전과 나란히 채점',
-    'promoted' => '새 버전 $v 로 올림 — $note',
-    'dropped' => '후보 $v 버림 — $note',
-    'rejected' => '조수 안 탈락${note.isEmpty ? '' : ' — $note'}',
-    _ => '${p['status']}',
+  return switch ('${p['status']}') {
+    'candidate' => '$round회 · 후보 등록 $v — 두 구간 채점 통과, 실전 8회차 동안 지금 버전과 나란히 채점',
+    'promoted' => '$round회 · 새 버전 $v 로 올림 — $note',
+    'dropped' => '$round회 · 후보 $v 버림 — $note',
+    'rejected' => '$round회 · 조수 안 탈락${note.isEmpty ? '' : ' — $note'}',
+    _ => '$round회 · ${p['status']}',
   };
-  return '$round회 · $head${why.isEmpty || p['status'] == 'promoted' || p['status'] == 'dropped' ? '' : '\n   조수: $why'}';
 }
 
-/// 엔진별 발전 기록 (최근 것 먼저, 엔진마다 5줄까지) — research_results(council_evolve)
-Future<Map<String, List<String>>> loadEvolveLog() async {
+/// 엔진별 연구 기록 (최근 것 먼저) — research_results(council_evolve)
+Future<Map<String, List<LabEntry>>> loadEvolveLog() async {
   final rows = await Supabase.instance.client.from('research_results').select('model_version,target_round,payload')
-      .eq('research_type', 'council_evolve').order('target_round', ascending: false).limit(60);
-  final out = <String, List<String>>{};
+      .eq('research_type', 'council_evolve').order('target_round', ascending: false).limit(150);
+  final out = <String, List<LabEntry>>{};
   for (final r in rows as List) {
-    final l = out.putIfAbsent('${r['model_version']}', () => []);
-    if (l.length < 5) l.add(evolveLine((r['target_round'] as num).toInt(), Map<String, dynamic>.from(r['payload'] as Map)));
+    out.putIfAbsent('${r['model_version']}', () => []).add(((r['target_round'] as num).toInt(), Map<String, dynamic>.from(r['payload'] as Map)));
   }
   return out;
 }
@@ -117,7 +119,7 @@ class EngineNumberTable extends StatelessWidget {
 
 class AdminThreeEyesScreen extends StatefulWidget {
   final Future<List<HitRound>> Function()? loader;
-  final Future<Map<String, List<String>>> Function()? logLoader;
+  final Future<Map<String, List<LabEntry>>> Function()? logLoader;
   final Future<Map<String, Map<String, dynamic>>> Function()? detailLoader;
   const AdminThreeEyesScreen({super.key, this.loader, this.logLoader, this.detailLoader});
   @override
@@ -126,7 +128,7 @@ class AdminThreeEyesScreen extends StatefulWidget {
 
 class _AdminThreeEyesScreenState extends State<AdminThreeEyesScreen> {
   late Future<List<HitRound>> _f = (widget.loader ?? BriefingHitCheck.load)();
-  Map<String, List<String>> _log = const {};
+  Map<String, List<LabEntry>> _log = const {};
   Map<String, Map<String, dynamic>> _detail = const {};
 
   @override
@@ -141,12 +143,13 @@ class _AdminThreeEyesScreenState extends State<AdminThreeEyesScreen> {
   }
 
   Widget _engine(List<HitRound> rounds, (String, String, String, String, Color) e) {
-    final (key, name, view, back, c) = e;
+    final (key, name, view, _, c) = e;
     HitGroup? of(HitRound x) => x.groups.where((g) => g.def.key == key && g.registered).firstOrNull;
     final next = rounds.where((x) => !x.drawn && of(x) != null).firstOrNull;
     final last = rounds.where((x) => x.drawn && of(x) != null).firstOrNull;
     final rec = engineRecord(rounds, key);
     final ver = (next ?? last) == null ? null : of((next ?? last)!)!.version; // 지금 버전 (발전하면 올라감)
+    final log = _log[key] ?? const <LabEntry>[];
     return Card(
       key: ValueKey('eye_$key'),
       margin: const EdgeInsets.only(bottom: 12),
@@ -154,8 +157,7 @@ class _AdminThreeEyesScreenState extends State<AdminThreeEyesScreen> {
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('$name${ver == null ? '' : ' · $ver'}',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: c)),
+          Text('$name${ver == null ? '' : ' · $ver'}', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: c)),
           const SizedBox(height: 4),
           Text(view, style: TextStyle(fontSize: 12, color: Colors.grey.shade800, height: 1.45)),
           const SizedBox(height: 10),
@@ -174,22 +176,24 @@ class _AdminThreeEyesScreenState extends State<AdminThreeEyesScreen> {
                   : '실전 성적 — ${rec.$1}회차 · ${rec.$2}세트 · 세트당 ${(rec.$3 / rec.$2).toStringAsFixed(2)}개 (우연 0.80) · 3개 이상 ${rec.$4}세트',
               key: ValueKey('eye_record_$key'),
               style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
-          if (last != null)
-            Text('지난 ${last.round}회: ${[for (final s in of(last)!.sets) '${s.hits.length}개${s.rank == null ? '' : '(${s.rank}등)'}'].join(' · ')}',
-                style: TextStyle(fontSize: 12, color: Colors.grey.shade800)),
+          if (log.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text('연구소: ${evolveLine(log.first.$1, log.first.$2)}', maxLines: 2, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11.5, color: Colors.grey.shade800, height: 1.4)),
+            ),
           const SizedBox(height: 8),
-          if (_detail[key] != null)
-            EngineNumberTable(detail: _detail[key]!, color: c)
-          else
-            Text(back, style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
-          const SizedBox(height: 8),
-          const Text('발전 기록 (조수: 제미나이)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
-          if ((_log[key] ?? const []).isEmpty)
-            Text('아직 없음 — 일요일마다 조수가 같은 관점 안에서 고친 안을 내고, 두 구간 채점과 실전 8회차를 통과하면 버전이 올라갑니다.',
-                style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700, height: 1.4))
-          else
-            for (final l in _log[key]!)
-              Padding(padding: const EdgeInsets.only(top: 3), child: Text(l, style: TextStyle(fontSize: 11.5, color: Colors.grey.shade800, height: 1.4))),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              key: ValueKey('eye_lab_$key'),
+              style: OutlinedButton.styleFrom(foregroundColor: c, side: BorderSide(color: c)),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => EngineLabScreen(engine: e, rounds: rounds, detail: _detail[key], log: log))),
+              icon: const Icon(Icons.science_rounded, size: 18),
+              label: Text('$name 연구소 — 번호 근거 · 실전 기록 · 연구 기록 ${log.length}건', style: const TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ),
         ]),
       ),
     );
@@ -210,7 +214,7 @@ class _AdminThreeEyesScreenState extends State<AdminThreeEyesScreen> {
             final rounds = snap.data ?? const <HitRound>[];
             return ListView(padding: const EdgeInsets.all(14), children: [
               Text('세 AI 가 회의에서 낸 관점을 대표하는 엔진입니다. 매주 월요일 공개 뒤 번호를 사전 등록하고, 추첨 뒤 실제 번호로 판정합니다. '
-                  '제미나이는 각 엔진의 조수로, 당첨 기록을 보고 같은 관점 안에서 고친 안을 냅니다.',
+                  '엔진마다 연구소가 있고, 조수(제미나이)가 당첨 기록을 보고 같은 관점 안에서 고친 안을 냅니다.',
                   style: TextStyle(fontSize: 12, color: Colors.grey.shade700, height: 1.45)),
               const SizedBox(height: 10),
               for (final e in kThreeEyes) _engine(rounds, e),
@@ -220,4 +224,75 @@ class _AdminThreeEyesScreenState extends State<AdminThreeEyesScreen> {
           },
         ),
       );
+}
+
+/// 엔진 연구소 — 이번 회차 번호 근거 · 실전 기록(회차별) · 연구 기록(조수의 관찰 · 고친 내용 · 채점)
+class EngineLabScreen extends StatelessWidget {
+  final (String, String, String, String, Color) engine;
+  final List<HitRound> rounds;
+  final Map<String, dynamic>? detail;
+  final List<LabEntry> log;
+  const EngineLabScreen({super.key, required this.engine, required this.rounds, this.detail, this.log = const []});
+
+  Widget _title(String t, Color c) => Padding(
+      padding: const EdgeInsets.only(top: 16, bottom: 6),
+      child: Text(t, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: c)));
+
+  Widget _attempt(LabEntry e, Color c) {
+    final (round, p) = e;
+    final bt = Map<String, dynamic>.from(p['backtest'] as Map? ?? const {});
+    String avgs(String k) => [for (final x in (bt[k] as List? ?? const [])) ((x as Map)['avg'] as num).toStringAsFixed(3)].join(' / ');
+    final small = TextStyle(fontSize: 12, color: Colors.grey.shade800, height: 1.45);
+    final st = '${p['status']}';
+    return Container(
+      key: ValueKey('lab_${round}_$st'),
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(color: c.withValues(alpha: 0.05), borderRadius: BorderRadius.circular(10)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('$round회 · ${kLabStatus[st] ?? st}${p['version'] == null ? '' : ' · ${p['version']}'}',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: st == 'rejected' || st == 'dropped' ? Colors.grey.shade700 : c)),
+        if ('${p['observe'] ?? ''}'.isNotEmpty) Text('관찰: ${p['observe']}', style: small),
+        if ('${p['reason'] ?? ''}'.isNotEmpty) Text('고친 내용: ${p['reason']}', style: small),
+        if (bt['cur'] != null && bt['new'] != null)
+          Text('채점(51~300회 / 301회~, 세트당 맞은 개수): 지금 ${avgs('cur')} → 고친 안 ${avgs('new')}',
+              style: small.copyWith(fontWeight: FontWeight.w800)),
+        if ('${p['note'] ?? ''}'.isNotEmpty) Text('결과: ${p['note']}', style: small),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (key, name, view, back, c) = engine;
+    final mine = [
+      for (final r in rounds.where((r) => r.drawn))
+        if (r.groups.where((g) => g.def.key == key && g.registered).firstOrNull case final g?) (r, g),
+    ];
+    final rec = engineRecord(rounds, key);
+    return Scaffold(
+      appBar: AppBar(title: Text('$name 연구소', style: const TextStyle(fontWeight: FontWeight.w800)), backgroundColor: c, foregroundColor: Colors.white),
+      body: ListView(padding: const EdgeInsets.all(14), children: [
+        Text(view, style: TextStyle(fontSize: 12.5, color: Colors.grey.shade800, height: 1.45)),
+        _title('이번 회차 번호 근거', c),
+        if (detail != null) EngineNumberTable(detail: detail!, color: c) else Text('아직 없음 — 서버가 번호를 등록할 때 함께 저장합니다.\n$back', style: TextStyle(fontSize: 12, color: Colors.grey.shade700, height: 1.45)),
+        _title('실전 기록 — ${rec.$1}회차${rec.$2 == 0 ? '' : ' · 세트당 ${(rec.$3 / rec.$2).toStringAsFixed(2)}개 (우연 0.80) · 3개 이상 ${rec.$4}세트'}', c),
+        if (mine.isEmpty) Text('아직 없음 — 추첨이 끝난 회차부터 쌓입니다.', style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+        for (final (r, g) in mine)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 3),
+            child: Text('${r.round}회${g.version == null ? '' : ' (${g.version})'}: ${[for (final s in g.sets) '${s.hits.length}개${s.rank == null ? '' : '(${s.rank}등)'}'].join(' · ')}',
+                style: const TextStyle(fontSize: 12.5)),
+          ),
+        _title('연구 기록 — 조수: 제미나이 (${log.length}건)', c),
+        Text('일 · 월요일에 회차마다 한 번, 조수가 지난 기록을 읽고 같은 관점 안에서 고친 안을 냅니다. 두 구간 모두 지금 버전보다 좋아야 후보가 되고, '
+            '후보는 실전 8회차 뒤 지금 버전 이상일 때만 새 버전이 됩니다.',
+            style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700, height: 1.45)),
+        const SizedBox(height: 8),
+        if (log.isEmpty) Text('아직 없음', style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+        for (final e in log) _attempt(e, c),
+      ]),
+    );
+  }
 }

@@ -30,8 +30,11 @@ SYSTEM = """당신은 로또 6/45 번호 엔진의 조수입니다. 엔진에는
 - 표준 라이브러리 중 random · math · collections · itertools · statistics · functools · bisect · heapq 만 import 할 수 있습니다.
   class · try · with · global · 밑줄로 시작하는 속성 · open/eval/exec/getattr/type 은 쓸 수 없습니다. 무작위는 random.Random(len(history)) 로 고정.
   호출 한 번이 0.2초 안에 끝나야 합니다 (1,200회차를 차례로 돌립니다).
-- code 에는 함수가 든 파이썬 코드 전체를, reason 에는 무엇을 왜 고쳤는지 한국어 두세 문장으로 적습니다."""
-SCHEMA = {"type": "object", "properties": {"code": {"type": "string"}, "reason": {"type": "string"}}, "required": ["code", "reason"]}
+- [연구소 기록]에 지난 시도와 채점 결과가 있으면 꼭 읽고, 탈락한 방향을 되풀이하지 마세요. 통했던 부분은 이어 가세요.
+- observe 에는 최근 실전 결과 · 지난 시도에서 관찰한 것을 한국어 한두 문장으로, code 에는 함수가 든 파이썬 코드 전체를,
+  reason 에는 무엇을 왜 고쳤는지 한국어 두세 문장으로 적습니다."""
+SCHEMA = {"type": "object", "properties": {"observe": {"type": "string"}, "code": {"type": "string"}, "reason": {"type": "string"}},
+          "required": ["observe", "code", "reason"]}
 
 
 def spans_for(n):
@@ -64,7 +67,20 @@ def decide(cand_rec, cur_rec):
     return "promoted" if cand_rec[1] >= cur_rec[1] else "dropped"
 
 
-def prompt_for(name, view, st, cur_bt, draws, rounds, recent):
+def lab_lines(rows):
+    """연구소 기록 → 조수에게 줄 줄들 (최근 6건, 순수 함수)"""
+    out = []
+    for r in rows[-6:]:
+        p = r.get("payload") or {}
+        bt = p.get("backtest") or {}
+        nums = ""
+        if bt.get("cur") and bt.get("new"):
+            nums = " · 채점(51~300회 / 301회~): 지금 " + " / ".join(f"{x['avg']:.3f}" for x in bt["cur"]) + " → 고친 안 " + " / ".join(f"{x['avg']:.3f}" for x in bt["new"])
+        out.append(f"- {r['target_round']}회 [{p.get('status')}] {p.get('reason') or p.get('note') or ''}{nums}"[:420])
+    return out
+
+
+def prompt_for(name, view, st, cur_bt, draws, rounds, recent, lab=()):
     L = [f"[엔진] {name} 엔진 · 지금 버전 {st['cur_ver']}", f"[관점] {view}", "",
          "[지금 함수]", st["cur_code"], "",
          f"[지금 함수의 되짚기 성적 — 세트당 맞은 개수 (우연 0.800) · 3개 이상 맞은 세트]",
@@ -72,6 +88,7 @@ def prompt_for(name, view, st, cur_bt, draws, rounds, recent):
          f"- 301~{rounds[-1]}회: {cur_bt[1]['avg']:.3f} · {cur_bt[1]['ge3']}세트 / {cur_bt[1]['sets']}", "",
          "[최근 실전 — 회차: 당첨번호 + 보너스 → 이 엔진 5세트가 맞힌 개수]"]
     L += recent or ["- (아직 없음)"]
+    L += ["", "[연구소 기록 — 지난 시도와 결과]"] + (list(lab) or ["- (아직 없음)"])
     L += ["", "[최근 30회 당첨번호 + 보너스 (오래된 것부터)]"]
     L += [f"- {r}회: {' '.join(map(str, d[:6]))} + {d[6]}" for r, d in zip(rounds[-30:], draws[-30:])]
     L += ["", "위 관점 안에서 고친 predict 함수 하나를 내 주세요."]
@@ -132,23 +149,25 @@ def publish(url, key, dry_run=False):
             recent.append(f"- {t}회: {' '.join(map(str, sorted(wins[t])))} + {draws[rounds.index(t)][6]} → {' · '.join(str(len(set(s) & wins[t])) for s in r['sets'])}")
         try:
             import research_strategy_ai as A
-            data, model, _ = A.ask_gemini(prompt_for(name, view, st, cur_bt, draws, rounds, recent), SYSTEM, SCHEMA)
+            lab = get("research_results", {"select": "target_round,payload", "research_type": "eq.council_evolve", "model_version": f"eq.{k}",
+                                           "order": "target_round.asc"})
+            data, model, _ = A.ask_gemini(prompt_for(name, view, st, cur_bt, draws, rounds, recent, lab_lines(lab)), SYSTEM, SCHEMA)
         except Exception as e:   # 조수가 답하지 못함 — 저장하지 않고 다음 실행에서 다시
             print(f"{target}회 {k} — 조수(제미나이) 답 없음: {type(e).__name__} {str(e)[:150]}")
             continue
-        code, reason = str(data.get("code") or ""), str(data.get("reason") or "")[:600]
+        code, reason, observe = str(data.get("code") or ""), str(data.get("reason") or "")[:600], str(data.get("observe") or "")[:400]
         ver = S.next_version(st["cur_ver"])
         try:
             new_bt = sandbox.run(code, "backtest", draws, sp)["spans"]
         except Exception as e:
-            save(k, {"status": "rejected", "version": ver, "reason": reason, "note": f"돌리지 못함 — {str(e)[:200]}", "model": model})
+            save(k, {"status": "rejected", "version": ver, "reason": reason, "observe": observe, "note": f"돌리지 못함 — {str(e)[:200]}", "model": model})
             continue
         bt = {"cur": [{"avg": round(x["avg"], 4), "ge3": x["ge3"]} for x in cur_bt], "new": [{"avg": round(x["avg"], 4), "ge3": x["ge3"]} for x in new_bt]}
         if better(new_bt, cur_bt):
-            save(k, {"status": "candidate", "version": ver, "code": code, "reason": reason, "base_version": st["cur_ver"],
+            save(k, {"status": "candidate", "version": ver, "code": code, "reason": reason, "observe": observe, "base_version": st["cur_ver"],
                      "from_round": target, "backtest": bt, "model": model})
         else:
-            save(k, {"status": "rejected", "version": ver, "reason": reason, "backtest": bt, "model": model,
+            save(k, {"status": "rejected", "version": ver, "reason": reason, "observe": observe, "backtest": bt, "model": model,
                      "note": "두 구간 모두에서 지금 버전을 넘지 못함"})
 
 
@@ -162,6 +181,9 @@ def selfcheck():
             {"algorithm": "e", "target_round": 11, "sets": [[7, 8, 30, 31, 32, 33]]},
             {"algorithm": "e", "target_round": 12, "sets": [[1, 2, 3, 4, 5, 6]]}]                    # 12회는 추첨 전 — 안 셈
     assert real_record(regs, wins, "e", 10) == (2, 5 / 3) and real_record(regs, wins, "e", 11) == (1, 2.0)
+    _l = lab_lines([{"target_round": 1255, "payload": {"status": "rejected", "reason": "고정수 2개", "backtest": {
+        "cur": [{"avg": 0.847}, {"avg": 0.853}], "new": [{"avg": 0.81}, {"avg": 0.86}]}}}])
+    assert _l == ["- 1255회 [rejected] 고정수 2개 · 채점(51~300회 / 301회~): 지금 0.847 / 0.853 → 고친 안 0.810 / 0.860"], _l
     assert decide((7, 1.0), (7, 0.5)) is None and decide((8, 0.9), (8, 0.9)) == "promoted" and decide((8, 0.7), (8, 0.9)) == "dropped"
     assert sandbox.check(S.file_code(S.ENGINES[0][2])) is None, "지금 함수도 안전 검사를 통과해야 함"
     print("evolve selfcheck ok")
