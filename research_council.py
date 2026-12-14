@@ -4,7 +4,7 @@
   ⑥ 뮤즈 엔진  council_muse · muse-2 — 보너스 역전 (lotto_council/proposals/muse_2_보너스_역전_단순.py)
   ⑦ 지피티 엔진 council_gpt · gpt-1  — 생존분석: 미출현 기간별 재등장 확률 (…/gpt_1_공백기간_재등장.py)
 엔진은 그 AI 의 관점을 대표한다 (2026-12-15 사용자 지시) — 지피티 2안은 뮤즈의 보너스 관점을 빌린 것이라, 지피티 고유 관점인 1안을 쓴다.
-처음 함수 파일은 고치지 않는다. 버전은 조수(제미나이)가 낸 안이 두 구간 채점 + 실전 후보 8회차를 통과할 때만 올라간다
+처음 함수 파일은 고치지 않는다. 버전은 조수(제미나이)가 낸 안이 두 구간 채점 + 실전 후보 16회차를 통과할 때만 올라간다
 (research_council_evolve.py · lotto_council/state.py). 후보는 algorithm 뒤에 '_cand' 를 붙여 지금 버전과 나란히 등록한다.
 등록: 월요일 공개 뒤 · 판매 마감 전에 research_predictions 에 한 번, 그 뒤 고정. 채점은 당첨 확인 · 회차 검증이 한다.
 읽기: lotto_winning_numbers (읽기 전용). 되짚기 성적은 lotto_council/결과.md — 실전 판정은 1255회부터.

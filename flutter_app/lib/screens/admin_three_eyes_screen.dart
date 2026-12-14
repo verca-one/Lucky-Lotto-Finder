@@ -40,7 +40,7 @@ String evolveLine(int round, Map<String, dynamic> p) {
   final v = '${p['version'] ?? ''}';
   final note = '${p['note'] ?? ''}'.trim();
   return switch ('${p['status']}') {
-    'candidate' => '$round회 · 후보 등록 $v — 두 구간 채점 통과, 실전 8회차 동안 지금 버전과 나란히 채점',
+    'candidate' => '$round회 · 후보 등록 $v — 두 구간 채점 통과, 실전 16회차 동안 지금 버전과 나란히 채점',
     'promoted' => '$round회 · 새 버전 $v 로 올림 — $note',
     'dropped' => '$round회 · 후보 $v 버림 — $note',
     'rejected' => '$round회 · 조수 안 탈락${note.isEmpty ? '' : ' — $note'}',
@@ -287,7 +287,7 @@ class EngineLabScreen extends StatelessWidget {
           ),
         _title('연구 기록 — 조수: 제미나이 (${log.length}건)', c),
         Text('일 · 월요일에 회차마다 한 번, 조수가 지난 기록을 읽고 같은 관점 안에서 고친 안을 냅니다. 두 구간 모두 지금 버전보다 좋아야 후보가 되고, '
-            '후보는 실전 8회차 뒤 지금 버전 이상일 때만 새 버전이 됩니다.',
+            '후보는 실전 16회차 뒤 지금 버전 이상일 때만 새 버전이 됩니다.',
             style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700, height: 1.45)),
         const SizedBox(height: 8),
         if (log.isEmpty) Text('아직 없음', style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),

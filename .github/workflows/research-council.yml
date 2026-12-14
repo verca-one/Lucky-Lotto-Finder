@@ -2,7 +2,7 @@ name: Research Council Evolve
 
 # 삼안엔진 발전 — 제미나이는 각 엔진(뮤즈 · 지피티 · 클로드)의 조수 (research_council_evolve.py)
 #   엔진마다 회차당 한 번: 후보가 없으면 조수에게 같은 관점 안에서 고친 함수를 받아 두 구간 채점 → 통과하면 후보,
-#   후보가 있으면 실전 8회차 뒤 지금 버전 이상일 때만 새 버전으로 올림. 이미 처리한 회차는 건너뛰므로 여러 번 돌아도 한 번만 한다.
+#   후보가 있으면 실전 16회차 뒤 지금 버전 이상일 때만 새 버전으로 올림. 이미 처리한 회차는 건너뛰므로 여러 번 돌아도 한 번만 한다.
 #   제미나이 주간 몫(화~금)과 겹치지 않게 일 · 월에 돈다. 당첨번호 · 등록 장부는 읽기만 한다.
 on:
   schedule:
@@ -24,7 +24,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install requests numpy scipy google-genai
-      - name: Council evolve (조수 제미나이 → 두 구간 채점 → 후보 · 실전 8회차 뒤 판정)
+      - name: Council evolve (조수 제미나이 → 두 구간 채점 → 후보 · 실전 16회차 뒤 판정)
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}

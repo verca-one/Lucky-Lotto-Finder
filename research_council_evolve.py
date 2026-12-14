@@ -2,7 +2,7 @@
 """삼안엔진 발전 — 제미나이는 각 엔진의 '조수'다 (2026-12-15 사용자 결정) · 서버(GitHub Actions) 전용 저장
 
 엔진마다 회차당 한 번:
-  ▸ 후보가 있으면 — 실전 채점이 CAND_ROUNDS(8) 회차 쌓였는지 본다. 쌓였으면 후보의 세트당 맞은 개수가 지금 버전 이상일 때 새 버전으로 올리고
+  ▸ 후보가 있으면 — 실전 채점이 CAND_ROUNDS(16) 회차 쌓였는지 본다. 쌓였으면 후보의 세트당 맞은 개수가 지금 버전 이상일 때 새 버전으로 올리고
     (promoted), 아니면 버린다(dropped). 후보가 있는 동안은 조수를 부르지 않는다.
   ▸ 후보가 없으면 — 조수(제미나이)에게 그 엔진의 관점 · 지금 함수 · 되짚기 성적 · 최근 실전 결과를 주고, 같은 관점 안에서 고친 함수 하나를 받는다.
     받은 함수는 안전 검사 뒤 두 구간(51~300회 · 301회~최신)에 맞춰 보고, 두 구간 모두 지금 버전보다 좋아야 후보(candidate)가 된다. 아니면 탈락(rejected).
@@ -184,7 +184,7 @@ def selfcheck():
     _l = lab_lines([{"target_round": 1255, "payload": {"status": "rejected", "reason": "고정수 2개", "backtest": {
         "cur": [{"avg": 0.847}, {"avg": 0.853}], "new": [{"avg": 0.81}, {"avg": 0.86}]}}}])
     assert _l == ["- 1255회 [rejected] 고정수 2개 · 채점(51~300회 / 301회~): 지금 0.847 / 0.853 → 고친 안 0.810 / 0.860"], _l
-    assert decide((7, 1.0), (7, 0.5)) is None and decide((8, 0.9), (8, 0.9)) == "promoted" and decide((8, 0.7), (8, 0.9)) == "dropped"
+    assert decide((15, 1.0), (15, 0.5)) is None and decide((16, 0.9), (16, 0.9)) == "promoted" and decide((16, 0.7), (16, 0.9)) == "dropped"
     assert sandbox.check(S.file_code(S.ENGINES[0][2])) is None, "지금 함수도 안전 검사를 통과해야 함"
     print("evolve selfcheck ok")
 
