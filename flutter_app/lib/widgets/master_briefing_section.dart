@@ -27,6 +27,8 @@ import '../services/research/set_review.dart';
 import 'ai_week_progress.dart';
 import 'no_overlap_card.dart';
 import 'budget_pick_card.dart';
+import 'briefing_ten_card.dart';
+import '../services/research/briefing_hit_check.dart';
 
 const _purple = Color(0xFF4527A0);
 
@@ -39,6 +41,7 @@ class MasterBriefingSection extends StatefulWidget {
 
 class _MasterBriefingSectionState extends State<MasterBriefingSection> {
   late Future<MasterBriefing> _future;
+  Future<List<HitRound>>? _hits; // 사전 등록 장부 (10세트 고르기) — 새로고침 때 다시 읽음
   int _gen = 0; // 새로고침마다 올림 — 안쪽 카드(7183 · 비인기 · 복기 메모 …)도 새로 만들어 다시 읽게
 
   @override
@@ -56,7 +59,7 @@ class _MasterBriefingSectionState extends State<MasterBriefingSection> {
 
   void _reload() {
     SetReview.clearCache();
-    if (mounted) setState(() { _gen++; _future = MasterBriefingService.instance.load(force: true); });
+    if (mounted) setState(() { _gen++; _hits = null; _future = MasterBriefingService.instance.load(force: true); });
   }
 
   @override
@@ -101,60 +104,49 @@ class _MasterBriefingSectionState extends State<MasterBriefingSection> {
               onPressed: _reload,
             ),
           ]),
-          Text('이번 회차 번호는 아래 한 묶음에 모았습니다 — 제미나이 · 비인기 · 안겹침 각 5세트. 추첨 후 회차 검증은 모두 채점합니다.',
+          Text('이번 회차 번호는 삼안엔진(뮤즈 · 지피티 · 클로드)과 안겹침으로 10세트입니다. 제미나이(7183) · 비인기는 브리핑에서 빼고 채점만 계속합니다.',
               style: TextStyle(fontSize: 10.5, color: Colors.grey.shade600)),
           const SizedBox(height: 6),
           // 제미나이 이번 주 진척도 (화~금 나눠 돌리기)
           const AiWeekProgress(),
           const SizedBox(height: 8),
-          // 번호 한 묶음 (2026-12-06 사용자 지시) — ④ 제미나이(7183) → ② 비인기 → ⑤ 안겹침 순서
-          BriefingSection(
-            key: const ValueKey('buy_section'),
-            title: '이번 회차 번호 — ${b.targetRound}회 · 15세트',
-            subtitle: '제미나이 5 · 비인기 5 · 안겹침 5 (안겹침은 앞 두 가지가 덜 쓴 번호로 채움)',
-            icon: Icons.confirmation_number_rounded,
-            color: const Color(0xFFD84315),
-            children: [
-              WeeklyCheckCard(key: ValueKey('weekly_${b.targetRound}'), target: b.targetRound),
-              if (open)
-                BudgetPickCard(
-                  key: ValueKey('budget_${b.targetRound}'),
-                  target: b.targetRound,
-                  onApplied: _reload,
-                  loader: () async {
-                    final t = b.targetRound;
-                    final a = await Agent7183.load(t).catchError((_) => null);
-                    final n = await loadNoOverlap(t).catchError((_) => null);
-                    return [
-                      if (popOpen)
-                        for (final (i, s) in (b.popularity?.picks ?? const <PopularityScore>[]).indexed) ('$t:popularity:$i', '비인기 ${i + 1}', s.set),
-                      for (final (i, s) in (a?.sets ?? const <List<int>>[]).indexed) ('$t:hypothesis:$i', '제미나이 ${i + 1}', s),
-                      for (final (i, e) in ((n?['picks'] as List?) ?? const []).indexed)
-                        ('$t:no_overlap:$i', '안겹침 ${i + 1}', [for (final v in (e as Map)['set'] as List) (v as num).toInt()]..sort()),
-                    ];
-                  },
-                ),
-              // 제미나이 — 7183 에이전트
-              Agent7183Card(key: ValueKey('a7183_${b.targetRound}'), target: b.targetRound, released: open,
-                  footer: BriefingDeskMemo(area: 'hypothesis', target: b.targetRound)),
-              const SizedBox(height: 10),
-              // 비인기
-              if (!open || !popOpen)
-                _areaPlaceholder('2', '${b.targetRound}회 비인기 추천조합', kPopularityColor,
-                    '${b.targetRound}회 비인기 번호는 ${b.release?.popularityLabel ?? '수요일 0시'}에 공개됩니다.')
-              else if (b.popularity == null)
-                _areaPlaceholder('2', '${b.targetRound}회 비인기 추천조합', kPopularityColor, '저장본 없음 (당첨자 수 수집 후 서버가 만듭니다)')
-              else
-                PopularityPicksCard(no: '2', target: b.targetRound, pop: b.popularity!,
-                    footer: BriefingDeskMemo(area: 'popularity', target: b.targetRound)),
-              const SizedBox(height: 10),
-              // 안겹침
-              NoOverlapCard(key: ValueKey('no_overlap_${b.targetRound}'), target: b.targetRound, released: open),
-              const SizedBox(height: 8),
-              Text('모든 조합의 1등 확률은 같습니다(1/8,145,060). 15세트 중 하나라도 5등 이상일 확률 약 31%.',
-                  style: TextStyle(fontSize: 10.5, color: Colors.grey.shade700)),
-            ],
+          // 번호 10세트 (2026-12-15 사용자 지시) — 삼안엔진 + 안겹침, 성적에 따라 몫이 바뀜 (briefing_ten_card.dart)
+          FutureBuilder<List<HitRound>>(
+            future: _hits ??= BriefingHitCheck.load(),
+            builder: (context, snap) {
+              final rounds = snap.data ?? const <HitRound>[];
+              return BriefingSection(
+                key: const ValueKey('buy_section'),
+                title: '이번 회차 번호 — ${b.targetRound}회 · 10세트 (만원)',
+                subtitle: '삼안엔진(뮤즈 · 지피티 · 클로드) + 안겹침',
+                icon: Icons.confirmation_number_rounded,
+                color: const Color(0xFFD84315),
+                children: [
+                  WeeklyCheckCard(key: ValueKey('weekly_${b.targetRound}'), target: b.targetRound),
+                  if (!open)
+                    _areaPlaceholder('1', '${b.targetRound}회 번호', const Color(0xFFD84315), '월요일 0시 공개 뒤에 나옵니다.')
+                  else if (snap.connectionState != ConnectionState.done)
+                    const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator(strokeWidth: 2)))
+                  else ...[
+                    BudgetPickCard(
+                      key: ValueKey('budget_${b.targetRound}'),
+                      target: b.targetRound,
+                      onApplied: _reload,
+                      loader: () async => tenPicks(rounds, b.targetRound),
+                    ),
+                    BriefingTenCard(target: b.targetRound, rounds: rounds),
+                  ],
+                  const SizedBox(height: 4),
+                  Text('모든 조합의 1등 확률은 같습니다(1/8,145,060). 엔진별 관점과 실전 성적은 관리자 메뉴 › 삼안엔진에서 봅니다.',
+                      style: TextStyle(fontSize: 10.5, color: Colors.grey.shade700)),
+                ],
+              );
+            },
           ),
+          const SizedBox(height: 12),
+          // 제미나이(7183) — 브리핑 번호에서는 뺐지만 추리 · 법칙은 참고로 (접힌 카드)
+          Agent7183Card(key: ValueKey('a7183_${b.targetRound}'), target: b.targetRound, released: open,
+              footer: BriefingDeskMemo(area: 'hypothesis', target: b.targetRound)),
           const SizedBox(height: 12),
           _storeCard(b, '4'),
         ]));
