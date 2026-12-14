@@ -20,7 +20,7 @@ const kHitGroups = [
   // 7183 에이전트 등록본(7183-1.0)이 있으면 그것이 ④ — 서버 research_set_review.AREAS · research_debrief_worker.pick_reg 와 짝
   HitGroupDef('hypothesis', 'hypothesis_track', '④ 제미나이 추천번호', '제미나이', prefer: ['7183-1.1', '7183-1.0', 'ht-1.0-sat', 'ht-1.0']),
   // ⑤ 안겹침 (2026-12-05) — 서버 research_no_overlap.py · research_debrief_worker.GROUPS 와 짝
-  HitGroupDef('no_overlap', 'no_overlap', '⑤ 안겹침 추천번호', '안겹침', prefer: ['no-1.1', 'no-1.0']), // no-1.1 = ④②가 덜 쓴 번호로 채움
+  HitGroupDef('no_overlap', 'no_overlap', '⑤ 안겹침 추천번호', '안겹침', prefer: ['no-1.2', 'no-1.1', 'no-1.0']), // no-1.2 = 삼안엔진이 덜 쓴 번호로 채움
   // 회의 엔진 (2026-12-15 AI 회의에서 고정한 두 안 — 서버 research_council.py · research_debrief_worker.GROUPS 와 짝)
   //   엔진은 그 AI 의 관점을 대표한다 — 뮤즈 = 보너스 역전 · 지피티 = 공백 기간 재등장(생존분석)
   HitGroupDef('council_muse', 'council_muse', '⑥ 뮤즈 엔진 · 보너스 역전', '뮤즈', version: 'muse-2'),

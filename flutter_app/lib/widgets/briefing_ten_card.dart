@@ -74,7 +74,7 @@ class BriefingTenCard extends StatelessWidget {
               if (mine.isEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
-                  child: Text(key == 'no_overlap' ? '수요일 0시 이후에 나옵니다 (제미나이 · 비인기를 보고 채움)' : '월요일 공개 뒤 서버가 등록합니다',
+                  child: Text(key == 'no_overlap' ? '삼안엔진 등록 뒤 서버가 채웁니다 (삼안엔진이 덜 쓴 번호로)' : '월요일 공개 뒤 서버가 등록합니다',
                       style: TextStyle(fontSize: 12, color: Colors.orange.shade900)),
                 ),
               for (final p in mine)

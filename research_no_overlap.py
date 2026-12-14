@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
-"""⑤ 안겹침 추천번호 (no-1.1) — 2026-12-05 사용자 구상 · 서버(GitHub Actions) 전용 저장
+"""⑤ 안겹침 추천번호 (no-1.2) — 2026-12-05 사용자 구상 · 서버(GitHub Actions) 전용 저장
+
+no-1.2 (2026-12-15 사용자 결정): 본 브리핑 번호가 삼안엔진 + 안겹침 10세트로 바뀌어, 채울 기준을 ④② 에서 삼안엔진(뮤즈 3 · 지피티 3 · 클로드 2)으로 바꿈.
+  삼안엔진은 월요일에 등록되므로 수요일을 기다리지 않는다. 아래 no-1.1 설명의 '④ · ②' 는 no-1.2 에서 '삼안엔진'으로 읽을 것.
 
 no-1.1 (2026-12-05 같은 날 사용자 결정): 사는 번호는 ④ 제미나이 5 + ② 비인기 5 + ⑤ 5 = 15세트 한 판이다.
   no-1.0 은 ⑤ 안에서만 안 겹쳐 ② 와 같은 번호(덜 사는 번호)에 몰렸다 — 1253회 15세트가 번호 37개만 쓰고 '한 장이라도 5등 이상'
@@ -30,8 +33,9 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 
-ALGO, VERSION, RESULT_TYPE = "no_overlap", "no-1.1", "no_overlap"
-G4_WAIT_H = 24        # ④ 제미나이 등록을 수요일 0시 뒤 이 시간까지 기다림 (그 뒤엔 ② 만 보고 뽑음)
+ALGO, VERSION, RESULT_TYPE = "no_overlap", "no-1.2", "no_overlap"
+# 브리핑에 나오는 삼안엔진 몫 (앱 briefing_ten_card.kTenBase 와 짝) — (algorithm, version, 이름, 세트 수)
+COUNCIL = [("council_muse", "muse-2", "뮤즈", 3), ("council_gpt", "gpt-1", "지피티", 3), ("council_claude", "claude-2", "클로드", 2)]
 CANDS = 30000         # 후보 3만 개를 모두 받아 본다 (상위 3천 · 1만 개로는 안 겹치는 5세트가 다 안 나옴 — 1253회 시험 25 · 26개 번호)
 MIN_SCORE = -0.5      # 계수 점수(표준화 합)가 이보다 낮은 후보는 뺌 = '1등 모양'에서 먼 조합 (0.0 이면 다섯째 세트가 인기 조합으로 밀림 — 1253회 시험)
 ANY_WIN_PCT = 11.87   # 안 겹치는 5세트가 한 장이라도 5등 이상일 확률(%) — 겹침 없는 30개 번호 기준 정확한 값
@@ -79,8 +83,7 @@ def publish(url, key, dry_run=False):
     import numpy as np
     import requests
     import research_popularity as pop          # 읽어 쓰기만 (② 수정 금지)
-    from research_release import prediction_allowed, draw_at_utc, POP_DRAW_H
-    from datetime import timedelta
+    from research_release import prediction_allowed
 
     db = pop.Db(url, key)
     base = url.rstrip("/") + "/rest/v1/"
@@ -105,21 +108,14 @@ def publish(url, key, dry_run=False):
         print(f"{target}회 {reason} — 저장·등록하지 않음")
         return None
 
-    # ④ · ② 가 등록된 뒤에 — 수요일 0시(KST)부터
-    wed = draw_at_utc(w["draw_date"], w["round"], POP_DRAW_H)
-    if wed and now < wed:
-        print(f"{target}회 ⑤ 는 ④ · ② 가 나온 뒤 수요일 0시(KST)에 뽑음 — 저장·등록하지 않음")
-        return None
-    r2 = get("research_predictions", {"select": "sets", "algorithm": f"eq.{pop.ALGO}", "version": f"eq.{pop.VERSION}", "target_round": f"eq.{target}"})
-    r4 = get("research_predictions", {"select": "sets,version", "algorithm": "eq.hypothesis_track", "version": "like.7183-*",
-                                      "target_round": f"eq.{target}", "order": "generated_at.desc", "limit": "1"})
-    if not r2:
-        print(f"{target}회 ② 비인기 등록 대기 — 저장·등록하지 않음")
-        return None
-    if not r4 and wed and now < wed + timedelta(hours=G4_WAIT_H):
-        print(f"{target}회 ④ 제미나이 등록 대기 (수요일 0시 뒤 {G4_WAIT_H}시간까지) — 저장·등록하지 않음")
-        return None
-    others = {"② 비인기": r2[0]["sets"], **({f"④ 제미나이 {r4[0]['version']}": r4[0]["sets"]} if r4 else {})}
+    # no-1.2: 본 브리핑 10세트 = 삼안엔진(뮤즈 3 · 지피티 3 · 클로드 2) + 안겹침 — 삼안엔진이 덜 쓴 번호로 채운다 (월요일 등록 뒤 바로)
+    others = {}
+    for algo, ver, label, n in COUNCIL:
+        r = get("research_predictions", {"select": "sets", "algorithm": f"eq.{algo}", "version": f"eq.{ver}", "target_round": f"eq.{target}"})
+        if not r:
+            print(f"{target}회 삼안엔진({label}) 등록 대기 — 저장·등록하지 않음")
+            return None
+        others[label] = r[0]["sets"][:n]
     use = usage(others.values())
 
     sc = pop.Scorer(data, draws[-1], seed=pop.SEED + target)
@@ -156,8 +152,8 @@ def publish(url, key, dry_run=False):
         "any_win_pct": ANY_WIN_PCT if covered == 30 else None,
         "fills": list(others),                                           # 이 세트들이 덜 쓴 번호로 채움
         "covered_all": len({int(n) for ss in list(others.values()) + [sets] for s in ss for n in s}),   # ④②⑤ 가 함께 쓰는 번호 수 (45개 중)
-        "pick_rule": f"사용자 알고리즘 후보 {CANDS:,}개 중 계수 점수 하위권 제외 · ④② 가 덜 쓴 번호 먼저 · 인기도 낮은 순 · 서로 번호가 안 겹치게 5세트 · 과거 1등 조합 제외",
-        "note": "1등 · 2등 확률은 어떤 세트든 같습니다. ④ · ② 와 함께 사는 15세트에서 당첨되는 주(한 장이라도 5등 이상)를 늘리려고 덜 쓰인 번호로 채운 구성입니다.",
+        "pick_rule": f"사용자 알고리즘 후보 {CANDS:,}개 중 계수 점수 하위권 제외 · 삼안엔진이 덜 쓴 번호 먼저 · 인기도 낮은 순 · 서로 번호가 안 겹치게 5세트 · 과거 1등 조합 제외",
+        "note": "1등 · 2등 확률은 어떤 세트든 같습니다. 삼안엔진과 함께 보는 10세트에서 당첨되는 주(한 장이라도 5등 이상)를 늘리려고 덜 쓰인 번호로 채운 구성입니다.",
     }
     print(f"{target}회 ⑤ 안겹침 — {status} · 덮는 번호 {covered}개 · {' + '.join(others)} 와 함께 {payload['covered_all']}개" + ("" if full is None or full else " · 겹침 없이 못 채워 1개 겹침 허용"))
     for s in payload["picks"]:
