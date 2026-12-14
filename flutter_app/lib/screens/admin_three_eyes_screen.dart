@@ -57,10 +57,69 @@ Future<Map<String, List<String>>> loadEvolveLog() async {
   return out;
 }
 
+/// 엔진별 최신 상세 (번호별 근거 · 고정수 · 되짚기) — research_results(council_detail), 서버 research_council.py 가 저장
+Future<Map<String, Map<String, dynamic>>> loadEngineDetails() async {
+  final rows = await Supabase.instance.client.from('research_results').select('model_version,target_round,payload')
+      .eq('research_type', 'council_detail').order('target_round', ascending: false).limit(12);
+  final out = <String, Map<String, dynamic>>{};
+  for (final r in rows as List) {
+    out.putIfAbsent('${r['model_version']}', () => {...Map<String, dynamic>.from(r['payload'] as Map), 'target_round': r['target_round']});
+  }
+  return out;
+}
+
+/// 번호별 근거 표 — 엔진이 고른 번호마다 재료 값 (자주 쓴 번호부터)
+class EngineNumberTable extends StatelessWidget {
+  final Map<String, dynamic> detail;
+  final Color color;
+  const EngineNumberTable({super.key, required this.detail, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final nums = [for (final e in (detail['numbers'] as List? ?? const [])) Map<String, dynamic>.from(e as Map)];
+    final core = {for (final c in (detail['core'] as List? ?? const [])) (c as num).toInt()};
+    final bt = [for (final e in (detail['backtest'] as List? ?? const [])) Map<String, dynamic>.from(e as Map)];
+    const head = TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Colors.black54);
+    const cell = TextStyle(fontSize: 11.5);
+    Widget row(List<Widget> c) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 1.5),
+        child: Row(children: [for (final (i, w) in c.indexed) Expanded(flex: i == 0 ? 3 : 2, child: w)]));
+    return Column(key: const ValueKey('engine_detail'), crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('${detail['target_round']}회 근거 — 직전 보너스 ${detail['prev_bonus']}'
+          '${core.isEmpty ? ' · 고정수 없음(번호를 나눠 씀)' : ' · 고정수 ${core.join(' · ')} (5세트 모두에 들어감)'}',
+          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 4),
+      row(const [Text('번호(쓴 세트)', style: head), Text('보너스로', style: head), Text('본번호로', style: head), Text('쉰 회차', style: head),
+        Text('그때 재등장', style: head), Text('끝수 흐름', style: head)]),
+      for (final n in nums)
+        row([
+          Text('${n['n']}${core.contains(n['n']) ? ' ★' : ''} (${n['used']})', style: cell.copyWith(fontWeight: FontWeight.w800, color: color)),
+          Text('${n['bonus']}회', style: cell),
+          Text('${n['main']}회', style: cell),
+          Text('${n['gap']}회', style: cell),
+          Text(n['gap_rate'] == null ? '-' : '${((n['gap_rate'] as num) * 100).toStringAsFixed(1)}%', style: cell),
+          Text('${n['end10']}번', style: cell),
+        ]),
+      const SizedBox(height: 4),
+      Text('보너스로 · 본번호로 = 역대 나온 횟수 / 쉰 회차 = 마지막으로 나온 뒤 지난 회차 / 그때 재등장 = 과거에 그만큼 쉰 번호가 바로 다음 회차에 나온 비율(우연 13.3%) '
+          '/ 끝수 흐름 = 최근 10회에 같은 끝수가 나온 횟수(우연 6번).',
+          style: TextStyle(fontSize: 10.5, color: Colors.grey.shade600, height: 1.4)),
+      if (bt.length == 2)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text('이 버전 되짚기(세트당 맞은 개수 · 3개 이상 세트): 51~300회 ${(bt[0]['avg'] as num).toStringAsFixed(3)} · ${bt[0]['ge3']}/${bt[0]['sets']}'
+              ' / 301회~ ${(bt[1]['avg'] as num).toStringAsFixed(3)} · ${bt[1]['ge3']}/${bt[1]['sets']} (우연 0.800)',
+              style: TextStyle(fontSize: 11, color: Colors.grey.shade700, height: 1.4)),
+        ),
+    ]);
+  }
+}
+
 class AdminThreeEyesScreen extends StatefulWidget {
   final Future<List<HitRound>> Function()? loader;
   final Future<Map<String, List<String>>> Function()? logLoader;
-  const AdminThreeEyesScreen({super.key, this.loader, this.logLoader});
+  final Future<Map<String, Map<String, dynamic>>> Function()? detailLoader;
+  const AdminThreeEyesScreen({super.key, this.loader, this.logLoader, this.detailLoader});
   @override
   State<AdminThreeEyesScreen> createState() => _AdminThreeEyesScreenState();
 }
@@ -68,6 +127,7 @@ class AdminThreeEyesScreen extends StatefulWidget {
 class _AdminThreeEyesScreenState extends State<AdminThreeEyesScreen> {
   late Future<List<HitRound>> _f = (widget.loader ?? BriefingHitCheck.load)();
   Map<String, List<String>> _log = const {};
+  Map<String, Map<String, dynamic>> _detail = const {};
 
   @override
   void initState() {
@@ -75,6 +135,9 @@ class _AdminThreeEyesScreenState extends State<AdminThreeEyesScreen> {
     (widget.logLoader ?? loadEvolveLog)().then((l) {
       if (mounted) setState(() => _log = l);
     }).catchError((_) {}); // 기록을 못 읽어도 화면은 그대로
+    (widget.detailLoader ?? loadEngineDetails)().then((d) {
+      if (mounted) setState(() => _detail = d);
+    }).catchError((_) {});
   }
 
   Widget _engine(List<HitRound> rounds, (String, String, String, String, Color) e) {
@@ -114,8 +177,11 @@ class _AdminThreeEyesScreenState extends State<AdminThreeEyesScreen> {
           if (last != null)
             Text('지난 ${last.round}회: ${[for (final s in of(last)!.sets) '${s.hits.length}개${s.rank == null ? '' : '(${s.rank}등)'}'].join(' · ')}',
                 style: TextStyle(fontSize: 12, color: Colors.grey.shade800)),
-          const SizedBox(height: 4),
-          Text(back, style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+          const SizedBox(height: 8),
+          if (_detail[key] != null)
+            EngineNumberTable(detail: _detail[key]!, color: c)
+          else
+            Text(back, style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
           const SizedBox(height: 8),
           const Text('발전 기록 (조수: 제미나이)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
           if ((_log[key] ?? const []).isEmpty)

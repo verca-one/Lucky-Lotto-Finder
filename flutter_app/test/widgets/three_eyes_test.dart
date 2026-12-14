@@ -22,7 +22,13 @@ void main() {
     t.view.physicalSize = const Size(1080, 4000);
     t.view.devicePixelRatio = 3;
     addTearDown(t.view.reset);
-    await t.pumpWidget(MaterialApp(home: AdminThreeEyesScreen(loader: () async => rounds, logLoader: () async => {
+    await t.pumpWidget(MaterialApp(home: AdminThreeEyesScreen(loader: () async => rounds, detailLoader: () async => {
+          'council_muse': {
+            'target_round': 1256, 'prev_bonus': 23, 'core': [2, 6, 32],
+            'numbers': [{'n': 2, 'used': 5, 'bonus': 38, 'main': 160, 'with_prev_bonus': 20, 'gap': 3, 'gap_rate': 0.141, 'end10': 7}],
+            'backtest': [{'avg': 0.847, 'ge3': 40, 'sets': 1250}, {'avg': 0.853, 'ge3': 146, 'sets': 4775}],
+          },
+        }, logLoader: () async => {
           'council_muse': [evolveLine(1256, {'status': 'candidate', 'version': 'muse-3', 'reason': '직전 보너스 할인을 줄임'})],
         })));
     await t.pumpAndSettle();
@@ -33,6 +39,11 @@ void main() {
     expect(find.text('실전 성적 — 1회차 · 2세트 · 세트당 1.50개 (우연 0.80) · 3개 이상 1세트'), findsOneWidget);
     expect(find.textContaining('아직 등록 전'), findsNWidgets(2));
     expect(find.textContaining('1256회 · 후보 등록 muse-3'), findsOneWidget);
+    expect(find.text('1256회 근거 — 직전 보너스 23 · 고정수 2 · 6 · 32 (5세트 모두에 들어감)'), findsOneWidget);
+    expect(find.text('2 ★ (5)'), findsOneWidget);
+    expect(find.text('38회'), findsOneWidget);
+    expect(find.text('14.1%'), findsOneWidget);
+    expect(find.textContaining('51~300회 0.847 · 40/1250'), findsOneWidget);
     expect(find.textContaining('조수: 직전 보너스 할인을 줄임'), findsOneWidget);
     expect(find.textContaining('아직 없음 — 일요일마다 조수가'), findsNWidgets(2));
     expect(evolveLine(1264, {'status': 'promoted', 'version': 'muse-3', 'note': '실전 8회차 — 후보 0.90개 · 지금 버전 0.80개'}),
