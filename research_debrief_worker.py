@@ -45,9 +45,9 @@ GROUPS = [  # (key, algorithm, 고정 version 또는 None=최신, 이름, 역할
     ("random", "random_control", None, "무작위 대조군", "연구소 기록 (브리핑 아님)"),
     ("hypothesis", "hypothesis_track", None, "제미나이 추천번호 (7183 에이전트 · 예전 회차는 가설 트랙)", "브리핑 ④ 자리 · 7183 등록본 우선"),
     ("no_overlap", "no_overlap", None, "안겹침 추천번호", "브리핑 ⑤"),   # 2026-12-05 · 앱 briefing_hit_check.kHitGroups 와 짝
-    ("council_muse", "council_muse", "muse-2", "뮤즈 엔진 (AI 회의 · 보너스 역전)", "회의 엔진 ⑥ · 매주 판정"),   # 2026-12-15
-    ("council_gpt", "council_gpt", "gpt-1", "지피티 엔진 (AI 회의 · 공백 기간 재등장)", "회의 엔진 ⑦ · 매주 판정"),
-    ("council_claude", "council_claude", "claude-2", "클로드 엔진 (AI 회의 · 끝수 흐름 + 궁합)", "회의 엔진 ⑧ · 매주 판정"),
+    ("council_muse", "council_muse", None, "뮤즈 엔진 (AI 회의 · 보너스 역전)", "회의 엔진 ⑥ · 매주 판정"),   # 2026-12-15
+    ("council_gpt", "council_gpt", None, "지피티 엔진 (AI 회의 · 공백 기간 재등장)", "회의 엔진 ⑦ · 매주 판정"),
+    ("council_claude", "council_claude", None, "클로드 엔진 (AI 회의 · 끝수 흐름 + 궁합)", "회의 엔진 ⑧ · 매주 판정"),
 ]
 BRIEFED = ("official", "popularity", "purchase")   # 브리핑이 실제로 추천한 번호 영역
 TIER = {"first": 1, "second": 2}

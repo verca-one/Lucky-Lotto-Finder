@@ -35,7 +35,7 @@ from datetime import datetime, timezone
 
 ALGO, VERSION, RESULT_TYPE = "no_overlap", "no-1.2", "no_overlap"
 # 브리핑에 나오는 삼안엔진 몫 (앱 briefing_ten_card.kTenBase 와 짝) — (algorithm, version, 이름, 세트 수)
-COUNCIL = [("council_muse", "muse-2", "뮤즈", 3), ("council_gpt", "gpt-1", "지피티", 3), ("council_claude", "claude-2", "클로드", 2)]
+COUNCIL = [("council_muse", "뮤즈", 3), ("council_gpt", "지피티", 3), ("council_claude", "클로드", 2)]   # 버전은 발전하므로 그 회차 등록본을 그대로 읽음
 CANDS = 30000         # 후보 3만 개를 모두 받아 본다 (상위 3천 · 1만 개로는 안 겹치는 5세트가 다 안 나옴 — 1253회 시험 25 · 26개 번호)
 MIN_SCORE = -0.5      # 계수 점수(표준화 합)가 이보다 낮은 후보는 뺌 = '1등 모양'에서 먼 조합 (0.0 이면 다섯째 세트가 인기 조합으로 밀림 — 1253회 시험)
 ANY_WIN_PCT = 11.87   # 안 겹치는 5세트가 한 장이라도 5등 이상일 확률(%) — 겹침 없는 30개 번호 기준 정확한 값
@@ -110,8 +110,8 @@ def publish(url, key, dry_run=False):
 
     # no-1.2: 본 브리핑 10세트 = 삼안엔진(뮤즈 3 · 지피티 3 · 클로드 2) + 안겹침 — 삼안엔진이 덜 쓴 번호로 채운다 (월요일 등록 뒤 바로)
     others = {}
-    for algo, ver, label, n in COUNCIL:
-        r = get("research_predictions", {"select": "sets", "algorithm": f"eq.{algo}", "version": f"eq.{ver}", "target_round": f"eq.{target}"})
+    for algo, label, n in COUNCIL:
+        r = get("research_predictions", {"select": "sets", "algorithm": f"eq.{algo}", "target_round": f"eq.{target}", "order": "generated_at.desc", "limit": "1"})
         if not r:
             print(f"{target}회 삼안엔진({label}) 등록 대기 — 저장·등록하지 않음")
             return None

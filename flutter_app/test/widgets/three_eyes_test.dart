@@ -22,7 +22,9 @@ void main() {
     t.view.physicalSize = const Size(1080, 4000);
     t.view.devicePixelRatio = 3;
     addTearDown(t.view.reset);
-    await t.pumpWidget(MaterialApp(home: AdminThreeEyesScreen(loader: () async => rounds)));
+    await t.pumpWidget(MaterialApp(home: AdminThreeEyesScreen(loader: () async => rounds, logLoader: () async => {
+          'council_muse': [evolveLine(1256, {'status': 'candidate', 'version': 'muse-3', 'reason': '직전 보너스 할인을 줄임'})],
+        })));
     await t.pumpAndSettle();
     for (final n in ['지피티 엔진', '뮤즈 엔진', '클로드 엔진']) {
       expect(find.text(n), findsOneWidget);
@@ -30,5 +32,10 @@ void main() {
     expect(find.text('1256회 번호'), findsOneWidget);
     expect(find.text('실전 성적 — 1회차 · 2세트 · 세트당 1.50개 (우연 0.80) · 3개 이상 1세트'), findsOneWidget);
     expect(find.textContaining('아직 등록 전'), findsNWidgets(2));
+    expect(find.textContaining('1256회 · 후보 등록 muse-3'), findsOneWidget);
+    expect(find.textContaining('조수: 직전 보너스 할인을 줄임'), findsOneWidget);
+    expect(find.textContaining('아직 없음 — 일요일마다 조수가'), findsNWidgets(2));
+    expect(evolveLine(1264, {'status': 'promoted', 'version': 'muse-3', 'note': '실전 8회차 — 후보 0.90개 · 지금 버전 0.80개'}),
+        '1264회 · 새 버전 muse-3 로 올림 — 실전 8회차 — 후보 0.90개 · 지금 버전 0.80개');
   });
 }

@@ -1,6 +1,7 @@
 // 삼안엔진 (2026-12-15 사용자 지시) — AI 회의(lotto_council)에서 각 AI 가 낸 관점을 그대로 고정한 세 엔진: 지피티 · 뮤즈 · 클로드
 //   서버(research_council.py)가 매주 사전 등록한 번호와 추첨 뒤 성적만 읽는다. 앱은 계산 · 저장하지 않는다.
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/research/briefing_hit_check.dart';
 import '../widgets/purchase_recommend_card.dart' show lottoBall;
@@ -29,15 +30,52 @@ const kThreeEyes = [
   return (r, s, m, w);
 }
 
+/// 발전 기록 한 줄 (순수 함수) — 서버 research_council_evolve.py 가 남긴 payload
+String evolveLine(int round, Map<String, dynamic> p) {
+  final v = '${p['version'] ?? ''}';
+  final why = '${p['reason'] ?? ''}'.trim();
+  final note = '${p['note'] ?? ''}'.trim();
+  final head = switch ('${p['status']}') {
+    'candidate' => '후보 등록 $v — 두 구간 채점 통과, 실전 8회차 동안 지금 버전과 나란히 채점',
+    'promoted' => '새 버전 $v 로 올림 — $note',
+    'dropped' => '후보 $v 버림 — $note',
+    'rejected' => '조수 안 탈락${note.isEmpty ? '' : ' — $note'}',
+    _ => '${p['status']}',
+  };
+  return '$round회 · $head${why.isEmpty || p['status'] == 'promoted' || p['status'] == 'dropped' ? '' : '\n   조수: $why'}';
+}
+
+/// 엔진별 발전 기록 (최근 것 먼저, 엔진마다 5줄까지) — research_results(council_evolve)
+Future<Map<String, List<String>>> loadEvolveLog() async {
+  final rows = await Supabase.instance.client.from('research_results').select('model_version,target_round,payload')
+      .eq('research_type', 'council_evolve').order('target_round', ascending: false).limit(60);
+  final out = <String, List<String>>{};
+  for (final r in rows as List) {
+    final l = out.putIfAbsent('${r['model_version']}', () => []);
+    if (l.length < 5) l.add(evolveLine((r['target_round'] as num).toInt(), Map<String, dynamic>.from(r['payload'] as Map)));
+  }
+  return out;
+}
+
 class AdminThreeEyesScreen extends StatefulWidget {
   final Future<List<HitRound>> Function()? loader;
-  const AdminThreeEyesScreen({super.key, this.loader});
+  final Future<Map<String, List<String>>> Function()? logLoader;
+  const AdminThreeEyesScreen({super.key, this.loader, this.logLoader});
   @override
   State<AdminThreeEyesScreen> createState() => _AdminThreeEyesScreenState();
 }
 
 class _AdminThreeEyesScreenState extends State<AdminThreeEyesScreen> {
   late Future<List<HitRound>> _f = (widget.loader ?? BriefingHitCheck.load)();
+  Map<String, List<String>> _log = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    (widget.logLoader ?? loadEvolveLog)().then((l) {
+      if (mounted) setState(() => _log = l);
+    }).catchError((_) {}); // 기록을 못 읽어도 화면은 그대로
+  }
 
   Widget _engine(List<HitRound> rounds, (String, String, String, String, Color) e) {
     final (key, name, view, back, c) = e;
@@ -45,6 +83,7 @@ class _AdminThreeEyesScreenState extends State<AdminThreeEyesScreen> {
     final next = rounds.where((x) => !x.drawn && of(x) != null).firstOrNull;
     final last = rounds.where((x) => x.drawn && of(x) != null).firstOrNull;
     final rec = engineRecord(rounds, key);
+    final ver = (next ?? last) == null ? null : of((next ?? last)!)!.version; // 지금 버전 (발전하면 올라감)
     return Card(
       key: ValueKey('eye_$key'),
       margin: const EdgeInsets.only(bottom: 12),
@@ -52,7 +91,8 @@ class _AdminThreeEyesScreenState extends State<AdminThreeEyesScreen> {
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(name, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: c)),
+          Text('$name${ver == null ? '' : ' · $ver'}',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: c)),
           const SizedBox(height: 4),
           Text(view, style: TextStyle(fontSize: 12, color: Colors.grey.shade800, height: 1.45)),
           const SizedBox(height: 10),
@@ -76,6 +116,14 @@ class _AdminThreeEyesScreenState extends State<AdminThreeEyesScreen> {
                 style: TextStyle(fontSize: 12, color: Colors.grey.shade800)),
           const SizedBox(height: 4),
           Text(back, style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+          const SizedBox(height: 8),
+          const Text('발전 기록 (조수: 제미나이)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+          if ((_log[key] ?? const []).isEmpty)
+            Text('아직 없음 — 일요일마다 조수가 같은 관점 안에서 고친 안을 내고, 두 구간 채점과 실전 8회차를 통과하면 버전이 올라갑니다.',
+                style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700, height: 1.4))
+          else
+            for (final l in _log[key]!)
+              Padding(padding: const EdgeInsets.only(top: 3), child: Text(l, style: TextStyle(fontSize: 11.5, color: Colors.grey.shade800, height: 1.4))),
         ]),
       ),
     );
@@ -95,7 +143,8 @@ class _AdminThreeEyesScreenState extends State<AdminThreeEyesScreen> {
             if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
             final rounds = snap.data ?? const <HitRound>[];
             return ListView(padding: const EdgeInsets.all(14), children: [
-              Text('세 AI 가 회의에서 낸 관점을 그대로 고정한 엔진입니다. 매주 월요일 공개 뒤 번호를 사전 등록하고, 추첨 뒤 실제 번호로 판정합니다.',
+              Text('세 AI 가 회의에서 낸 관점을 대표하는 엔진입니다. 매주 월요일 공개 뒤 번호를 사전 등록하고, 추첨 뒤 실제 번호로 판정합니다. '
+                  '제미나이는 각 엔진의 조수로, 당첨 기록을 보고 같은 관점 안에서 고친 안을 냅니다.',
                   style: TextStyle(fontSize: 12, color: Colors.grey.shade700, height: 1.45)),
               const SizedBox(height: 10),
               for (final e in kThreeEyes) _engine(rounds, e),

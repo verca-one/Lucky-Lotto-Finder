@@ -23,9 +23,9 @@ const kHitGroups = [
   HitGroupDef('no_overlap', 'no_overlap', '⑤ 안겹침 추천번호', '안겹침', prefer: ['no-1.2', 'no-1.1', 'no-1.0']), // no-1.2 = 삼안엔진이 덜 쓴 번호로 채움
   // 회의 엔진 (2026-12-15 AI 회의에서 고정한 두 안 — 서버 research_council.py · research_debrief_worker.GROUPS 와 짝)
   //   엔진은 그 AI 의 관점을 대표한다 — 뮤즈 = 보너스 역전 · 지피티 = 공백 기간 재등장(생존분석)
-  HitGroupDef('council_muse', 'council_muse', '⑥ 뮤즈 엔진 · 보너스 역전', '뮤즈', version: 'muse-2'),
-  HitGroupDef('council_gpt', 'council_gpt', '⑦ 지피티 엔진 · 공백 기간', '지피티', version: 'gpt-1'),
-  HitGroupDef('council_claude', 'council_claude', '⑧ 클로드 엔진 · 끝수 + 궁합', '클로드', version: 'claude-2'),
+  HitGroupDef('council_muse', 'council_muse', '⑥ 뮤즈 엔진 · 보너스 역전', '뮤즈'), // 버전은 발전하면 올라감 (null = 그 회차 등록본)
+  HitGroupDef('council_gpt', 'council_gpt', '⑦ 지피티 엔진 · 공백 기간', '지피티'),
+  HitGroupDef('council_claude', 'council_claude', '⑧ 클로드 엔진 · 끝수 + 궁합', '클로드'),
 ];
 
 /// 4등 · 5등은 고정 당첨금 (1~3등은 회차별 research_prize_stats)
