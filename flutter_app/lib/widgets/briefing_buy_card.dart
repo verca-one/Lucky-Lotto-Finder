@@ -82,7 +82,7 @@ class BriefingBuyCard extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('$name · ${n[key] ?? kReverseSets}세트', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: c)),
               if (key == 'reverse')
-                Text('위 세 묶음 중 두 묶음 이상에 나온 번호 1~2개 + 아무도 안 쓴 번호. 위 금액과 따로 5천 원 — 맞힐 확률이 높은 게 아니라 비워 둔 번호를 덮습니다.',
+                Text('위 세 묶음(비인기 · 삼안 · 제미나이) 모두에 나온 번호 1~2개 + 아무도 안 쓴 번호. 위 금액과 따로 5천 원 — 맞힐 확률이 높은 게 아니라 비워 둔 번호를 덮습니다.',
                     style: TextStyle(fontSize: 11, color: Colors.grey.shade700, height: 1.4)),
               if (mine.isEmpty)
                 Padding(

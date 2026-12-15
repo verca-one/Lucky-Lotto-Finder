@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
-"""반대로세트 (rv-1.1) — 2026-12-16 사용자 구상 · 서버(GitHub Actions) 전용 저장
+"""반대로세트 (rv-1.2) — 2026-12-16 사용자 구상 · 서버(GitHub Actions) 전용 저장
+
+rv-1.2 (같은 날 사용자 결정): 공유 번호 = 세 묶음(비인기 · 삼안엔진 · 제미나이) '모두'에 나온 번호.
+  그런 번호가 하나도 없는 주에만 두 묶음 이상에 나온 번호로 물러난다. rv-1.1(두 묶음 이상)은 등록된 적 없음.
 
 rv-1.1 (같은 날 사용자 지적): 공유 번호 = 세 묶음(비인기 · 삼안엔진 · 제미나이) 중 '두 묶음 이상'에 나온 번호.
   rv-1.0(1255회)은 아무 2세트에만 겹쳐도 공유로 쳐서 같은 묶음 안에서만 겹친 번호(32 = 지피티 · 뮤즈)가 들어갔다. 아래 설명의 '2세트 이상'은 '두 묶음 이상'으로 읽을 것.
@@ -24,7 +27,7 @@ import sys
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-ALGO, VERSION = "reverse_set", "rv-1.1"
+ALGO, VERSION = "reverse_set", "rv-1.2"
 COUNCIL = ["council_muse", "council_gpt", "council_claude"]
 
 
@@ -32,7 +35,8 @@ def reverse_sets(groups, seed, n=5):
     """groups = 묶음별 사는 세트 목록 [[세트…], …] → (5세트, 공유 번호, 선택 안 된 번호, 모자라서 빌려 쓴 번호) — 순수 함수"""
     use = Counter(x for g in groups for s in g for x in s)
     in_groups = Counter(x for g in groups for x in {x for s in g for x in s})
-    shared = sorted(x for x in in_groups if in_groups[x] >= 2)   # 두 묶음 이상에 나온 번호
+    shared = sorted(x for x in in_groups if in_groups[x] == len(groups) > 1) \
+        or sorted(x for x in in_groups if in_groups[x] >= 2)     # 모든 묶음에 나온 번호 — 없으면 두 묶음 이상
     unused = [x for x in range(1, 46) if x not in use]
     rest = sorted((x for x in use if use[x] == 1), key=lambda x: x)   # 한 번만 쓰인 번호 — 모자랄 때만
     rng = random.Random(seed)
@@ -112,7 +116,9 @@ def publish(url, key, dry_run=False):
 def selfcheck():
     others = [[[1, 2, 3, 4, 5, 6], [3, 4, 11, 12, 13, 14]], [[1, 2, 7, 8, 9, 10]], [[11, 12, 13, 14, 15, 16]]]   # 3 · 4 는 한 묶음 안에서만 겹침
     sets, shared, unused, borrowed = reverse_sets(others, 1255)
-    assert shared == [1, 2, 11, 12, 13, 14] and unused == list(range(17, 46)) and not borrowed
+    assert shared == [1, 2, 11, 12, 13, 14] and unused == list(range(17, 46)) and not borrowed   # 모두 나온 번호가 없어 두 묶음 이상으로
+    _s, _sh, _, _ = reverse_sets([[[1, 2, 3, 4, 5, 6]], [[1, 2, 7, 8, 9, 10]], [[1, 11, 12, 13, 14, 15]]], 3)
+    assert _sh == [1] and all(1 in s and 2 not in s for s in _s) and len(_s) == 5                  # 세 묶음 모두에 나온 번호만
     shared_ = set(shared)
     assert len(sets) == 5 and sets == reverse_sets(others, 1255)[0]                      # 같은 회차 = 같은 결과
     for s in sets:
