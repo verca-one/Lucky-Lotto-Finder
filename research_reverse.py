@@ -82,7 +82,8 @@ def publish(url, key, dry_run=False):
         return r[0]["sets"] if r else None
 
     a = get("research_results", {"select": "payload", "research_type": "eq.briefing_alloc", "target_round": f"eq.{target}", "limit": "1"})
-    alloc = a[0]["payload"] if a else {"popularity": 4, "hypothesis": 3}
+    alloc = a[0]["payload"] if a else {"popularity": 4, "hypothesis": 1}
+    n_sets = int(alloc.get("reverse", 3))   # 기본 3세트 · 성적이 좋으면 5세트 (research_council.allocation) — 몫만큼만 만든다
     popular, hyp = reg("popularity_pick"), reg("hypothesis_track", {"version": "like.7183*"})
     if not popular:
         print(f"{target}회 비인기 등록 대기(수 0시) — 등록하지 않음")
@@ -95,15 +96,15 @@ def publish(url, key, dry_run=False):
             return None
         groups[1] += s[:int((alloc.get("council") or {}).get(c, 1))]
     if hyp:
-        groups.append(hyp[:int(alloc.get("hypothesis", 2))])
+        groups.append(hyp[:int(alloc.get("hypothesis", 1))])
     elif (now + timedelta(hours=9)).weekday() == 2:   # 수요일(KST) — 제미나이를 하루 더 기다림
         print(f"{target}회 제미나이 번호 대기 — 목요일부터는 비인기 · 삼안엔진만 보고 만듦")
         return None
 
-    sets, shared, unused, borrowed = reverse_sets(groups, target)
+    sets, shared, unused, borrowed = reverse_sets(groups, target, n_sets)
     print(f"{target}회 반대로세트 — 본 {sum(map(len, groups))}세트 · 공유 번호 {shared} · 선택 안 된 번호 {unused}" + (f" · 모자라 빌린 번호 {borrowed}" if borrowed else ""))
     print(" / ".join(" ".join(map(str, s)) for s in sets))
-    if len(sets) < 5 or dry_run:
+    if len(sets) < n_sets or dry_run:
         return sets
     db.upsert("research_predictions", [{
         "algorithm": ALGO, "version": VERSION, "target_round": target, "data_end_round": w["round"],

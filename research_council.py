@@ -72,7 +72,7 @@ def detail_payload(ver, sets, draws, backtest, code=""):
 ALLOC_RECENT = 8       # 최근 몇 회차 성적을 보나
 ALLOC_MIN = 4          # 이만큼 채점된 회차가 있어야 '좋다'고 본다
 CHANCE = 0.8
-LEAD = "council_muse"  # 기본 2세트 (전 회차 채점 1위)
+LEAD, LEAD_SETS = "council_muse", 5  # 뮤즈는 늘 5세트 (전 회차 채점 1위 · 2026-12-16 사용자 지시 — 성적에 따라 바뀌지 않음)
 
 
 def good(rec):
@@ -80,19 +80,18 @@ def good(rec):
     return rec[0] >= ALLOC_MIN and rec[1] > CHANCE
 
 
-def allocation(pop_rec, hyp_rec, eng_recs):
-    """→ {popularity, hypothesis, council: {엔진: 세트 수}, total, reasons} (순수 함수). eng_recs = {엔진 key: rec}"""
+def allocation(pop_rec, hyp_rec, eng_recs, rev_rec=(0, 0.0)):
+    """→ {popularity, hypothesis, reverse, council: {엔진: 세트 수}, total, reasons} (순수 함수). eng_recs = {엔진 key: rec}"""
     def why(name, rec, n):
         return f"{name} {n}세트 — " + ("아직 채점 기록이 적음" if rec[0] < ALLOC_MIN else f"최근 {rec[0]}회차 세트당 {rec[1]:.2f}개 (우연 {CHANCE:.2f})")
-    pop, hyp = (5 if good(pop_rec) else 4), (4 if good(hyp_rec) else 2)
-    council = {k: (2 if k == LEAD else 1) for k in eng_recs}
-    if LEAD in eng_recs and good(eng_recs[LEAD]):
-        council[LEAD] += 1
+    pop, hyp, rev = (5 if good(pop_rec) else 4), (2 if good(hyp_rec) else 1), (5 if good(rev_rec) else 3)   # 반대로세트는 몫만큼만 만든다 (research_reverse.py)
+    council = {k: (LEAD_SETS if k == LEAD else 1) for k in eng_recs}
     for k in sorted((k for k in eng_recs if k != LEAD and good(eng_recs[k])), key=lambda k: -eng_recs[k][1])[:1]:
         council[k] += 1
     names = {e[0]: e[3] for e in S.ENGINES}
-    return {"popularity": pop, "hypothesis": hyp, "council": council, "total": pop + hyp + sum(council.values()),
-            "reasons": [why("비인기", pop_rec, pop), why("제미나이", hyp_rec, hyp)] + [why(names.get(k, k) + " 엔진", eng_recs[k], council[k]) for k in council]}
+    return {"popularity": pop, "hypothesis": hyp, "reverse": rev, "council": council, "total": pop + hyp + rev + sum(council.values()),
+            "reasons": [why("비인기", pop_rec, pop), why("제미나이", hyp_rec, hyp)] + [why(names.get(k, k) + " 엔진", eng_recs[k], council[k]) for k in council]
+                       + [why("반대로", rev_rec, rev)]}
 
 
 def reg_record(regs, wins, pick):
@@ -141,7 +140,7 @@ def publish(url, key, dry_run=False):
     else:
         win_sets = {x["round"]: set(d[:6]) for x, d in zip(wins, draws)}
         regs = get("research_predictions", {"select": "algorithm,version,target_round,sets,generated_at", "order": "generated_at.asc", "limit": "3000",
-                                            "algorithm": "in.(popularity_pick,hypothesis_track)", "target_round": f"gte.{target - 30}"})
+                                            "algorithm": "in.(popularity_pick,hypothesis_track,reverse_set)", "target_round": f"gte.{target - 30}"})
         eng = {}
         for key_, *_ in S.ENGINES:   # 엔진은 지금 함수를 최근 회차에 그대로 대어 본 성적 (5세트 기준 — 한두 세트로는 운이 너무 큼)
             try:
@@ -151,7 +150,8 @@ def publish(url, key, dry_run=False):
                 print(f"{key_} 최근 성적 계산 실패: {str(e)[:120]}")
                 eng[key_] = (0, 0.0)
         alloc = allocation(reg_record(regs, win_sets, lambda r: r["algorithm"] == "popularity_pick"),
-                           reg_record(regs, win_sets, lambda r: r["algorithm"] == "hypothesis_track" and str(r["version"]).startswith("7183")), eng)
+                           reg_record(regs, win_sets, lambda r: r["algorithm"] == "hypothesis_track" and str(r["version"]).startswith("7183")), eng,
+                           reg_record(regs, win_sets, lambda r: r["algorithm"] == "reverse_set"))
         print(f"{target}회 몫 — {alloc['total']}세트: " + " / ".join(alloc["reasons"]))
         if not dry_run:
             db.upsert("research_results", [{"research_type": "briefing_alloc", "model_version": "ba-1.0", "training_end_round": w["round"],
@@ -209,10 +209,9 @@ def main():
     assert detail_payload("v", [[1, 2, 3, 4, 5, 6]], _d, [])["core"] == []          # 한 세트면 고정수 표시 없음
     _e = {"council_muse": (8, 0.95), "council_gpt": (8, 0.7), "council_claude": (8, 0.85)}
     _a = allocation((7, 1.33), (2, 1.0), _e)   # 비인기 좋음 · 제미나이 기록 적음 · 뮤즈 · 클로드 좋음
-    assert (_a["popularity"], _a["hypothesis"], _a["council"], _a["total"]) == (5, 2, {"council_muse": 3, "council_gpt": 1, "council_claude": 2}, 13), _a
-    assert allocation((0, 0), (0, 0), {k: (0, 0.0) for k in _e})["council"]["council_muse"] == 2    # 뮤즈는 기본 2세트
-    assert allocation((0, 0), (0, 0), {k: (0, 0.0) for k in _e})["total"] == 10                       # 기본 1만 원
-    assert allocation((8, 0.9), (8, 0.9), {k: (8, 0.9) for k in _e})["total"] == 15                   # 최대 1만 5천 원
+    assert (_a["popularity"], _a["hypothesis"], _a["reverse"], _a["council"], _a["total"]) == (5, 1, 3, {"council_muse": 5, "council_gpt": 1, "council_claude": 2}, 17), _a
+    assert allocation((0, 0), (0, 0), {k: (0, 0.0) for k in _e})["total"] == 15                       # 기본 — 비인기 4 · 뮤즈 5 · 지피티 1 · 클로드 1 · 제미나이 1 · 반대로 3
+    assert allocation((8, 0.9), (8, 0.9), {k: (8, 0.9) for k in _e}, (8, 0.9))["total"] == 20       # 최대 — 비인기 5 · 뮤즈 5 · 엔진 하나 2 · 하나 1 · 제미나이 2 · 반대로 5
     _w = {10: {1, 2, 3, 4, 5, 6}}
     assert reg_record([{"target_round": 10, "sets": [[1, 2, 3, 40, 41, 42]]}, {"target_round": 11, "sets": [[1, 2, 3, 4, 5, 6]]}], _w, lambda r: True) == (1, 3.0)
     url, key = os.environ.get("SUPABASE_URL"), os.environ.get("SUPABASE_KEY")

@@ -17,10 +17,9 @@ const kBuyGroups = [
   ('council_claude', '삼안 · 클로드', Color(0xFF283593)),
   ('hypothesis', '제미나이', Color(0xFF4527A0)),
   // 반대로세트 (2026-12-16) — 위 세트들의 공유 번호 1~2개 + 아무도 안 쓴 번호. 서버 몫(10~15세트) 밖의 추가 5세트
-  ('reverse', '반대로 (추가)', Color(0xFF00695C)),
+  ('reverse', '반대로', Color(0xFF00695C)),
 ];
 
-const kReverseSets = 5;
 
 /// 서버가 정한 이번 회차 몫 (없으면 null) — research_results(briefing_alloc)
 Future<Map<String, dynamic>?> loadBriefingAlloc(int target) async {
@@ -30,13 +29,14 @@ Future<Map<String, dynamic>?> loadBriefingAlloc(int target) async {
   return l.isEmpty ? null : Map<String, dynamic>.from(l.first['payload'] as Map);
 }
 
-/// 묶음별 세트 수 (순수 함수) — 몫이 아직 없으면 기본 10세트(비인기 4 · 뮤즈 2 · 지피티 1 · 클로드 1 · 제미나이 2)
+/// 묶음별 세트 수 (순수 함수) — 몫이 아직 없으면 기본 15세트(비인기 4 · 뮤즈 5 · 지피티 1 · 클로드 1 · 제미나이 1 · 반대로 3)
 Map<String, int> buyCounts(Map<String, dynamic>? alloc) {
   final c = Map<String, dynamic>.from(alloc?['council'] as Map? ?? const {});
   return {
     'popularity': (alloc?['popularity'] as num?)?.toInt() ?? 4,
-    for (final k in ['council_muse', 'council_gpt', 'council_claude']) k: (c[k] as num?)?.toInt() ?? (k == 'council_muse' ? 2 : 1),
-    'hypothesis': (alloc?['hypothesis'] as num?)?.toInt() ?? 2,
+    for (final k in ['council_muse', 'council_gpt', 'council_claude']) k: (c[k] as num?)?.toInt() ?? (k == 'council_muse' ? 5 : 1),
+    'hypothesis': (alloc?['hypothesis'] as num?)?.toInt() ?? 1,
+    'reverse': (alloc?['reverse'] as num?)?.toInt() ?? 3,
   };
 }
 
@@ -47,7 +47,7 @@ List<BudgetSet> buyPicks(List<HitRound> rounds, int target, Map<String, dynamic>
   final n = buyCounts(alloc);
   return [
     for (final (key, name, _) in kBuyGroups)
-      for (final (i, s) in (r.groups.where((g) => g.def.key == key).firstOrNull?.sets ?? const <HitSet>[]).take(n[key] ?? kReverseSets).indexed)
+      for (final (i, s) in (r.groups.where((g) => g.def.key == key).firstOrNull?.sets ?? const <HitSet>[]).take(n[key]!).indexed)
         ('$target:$key:$i', '$name ${i + 1}', s.numbers),
   ];
 }
@@ -67,7 +67,7 @@ class BriefingBuyCard extends StatelessWidget {
     final total = n.values.fold(0, (a, b) => a + b);
     final reasons = [for (final x in (alloc?['reasons'] as List? ?? const [])) '$x'];
     return Column(key: const ValueKey('briefing_buy'), crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('이번 회차 $total세트 (${total}천 원) — 기본 10세트, 최근 성적이 우연을 넘는 쪽에 세트를 더해 최대 15세트',
+      Text('이번 회차 $total세트 (${total}천 원) — 뮤즈는 늘 5세트, 나머지는 최근 성적이 우연을 넘는 쪽에 세트를 더합니다',
           key: const ValueKey('buy_total'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
       for (final x in reasons) Text('· $x', style: TextStyle(fontSize: 11, color: Colors.grey.shade700, height: 1.4)),
       const SizedBox(height: 6),
@@ -80,9 +80,9 @@ class BriefingBuyCard extends StatelessWidget {
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: c.withValues(alpha: 0.35))),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('$name · ${n[key] ?? kReverseSets}세트', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: c)),
+              Text('$name · ${n[key]}세트', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: c)),
               if (key == 'reverse')
-                Text('위 세 묶음(비인기 · 삼안 · 제미나이) 모두에 나온 번호 1~2개 + 아무도 안 쓴 번호. 위 금액과 따로 5천 원 — 맞힐 확률이 높은 게 아니라 비워 둔 번호를 덮습니다.',
+                Text('위 세 묶음(비인기 · 삼안 · 제미나이) 모두에 나온 번호 1~2개 + 아무도 안 쓴 번호. 맞힐 확률이 높은 게 아니라 비워 둔 번호를 덮습니다.',
                     style: TextStyle(fontSize: 11, color: Colors.grey.shade700, height: 1.4)),
               if (mine.isEmpty)
                 Padding(
