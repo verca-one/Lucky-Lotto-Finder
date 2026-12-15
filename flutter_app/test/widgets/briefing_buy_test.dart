@@ -9,12 +9,12 @@ HitGroup g(String key, int n) => HitGroup(kHitGroups.firstWhere((d) => d.key == 
 void main() {
   final next = HitRound(round: 1260, groups: [g('popularity', 5), g('council_muse', 2), g('council_gpt', 1), g('council_claude', 1), g('hypothesis', 5)]);
 
-  test('몫이 없으면 기본 10세트 — 비인기 4 · 엔진마다 1 · 제미나이 3', () {
-    expect(buyCounts(null), {'popularity': 4, 'council_muse': 1, 'council_gpt': 1, 'council_claude': 1, 'hypothesis': 3});
+  test('몫이 없으면 기본 10세트 — 비인기 4 · 뮤즈 2 · 지피티 1 · 클로드 1 · 제미나이 2', () {
+    expect(buyCounts(null), {'popularity': 4, 'council_muse': 2, 'council_gpt': 1, 'council_claude': 1, 'hypothesis': 2});
     final p = buyPicks([next], 1260, null);
     expect(p.length, 10);
     expect(p.first.$2, '비인기 1');
-    expect(p.last.$1, '1260:hypothesis:2');
+    expect(p.last.$1, '1260:hypothesis:1');
   });
 
   test('서버 몫대로 — 성적 좋은 쪽이 늘어남 · 아직 등록 안 된 묶음은 빠짐', () {

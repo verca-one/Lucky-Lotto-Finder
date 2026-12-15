@@ -65,11 +65,14 @@ def detail_payload(ver, sets, draws, backtest, code=""):
 
 
 # ── 본 브리핑 몫 (2026-12-16 사용자 지시) — 비인기 · 삼안엔진 · 제미나이, 1만 원(10세트)에서 성적이 좋으면 1만 5천 원(15세트)까지
-#   기본: 비인기 4 · 제미나이 3 · 삼안엔진 3(엔진마다 1) = 10세트. 최근 성적이 우연(세트당 0.80개)을 넘는 쪽에 세트를 더 준다.
+#   기본: 비인기 4 · 삼안엔진 4(뮤즈 2 · 지피티 1 · 클로드 1) · 제미나이 2 = 10세트. 최근 성적이 우연(세트당 0.80개)을 넘는 쪽에 세트를 더 준다.
+#   뮤즈를 더 세게 (2026-12-16 사용자 지시): AI 회의 전 회차 채점에서 뮤즈가 가장 좋았다(301회~ 0.853 · 51~300회 0.847, 나머지 0.79~0.81).
+#   최근 8회차는 표본이 작아 흔들리므로 뮤즈의 기본 몫은 긴 기록으로 준다. 이미 저장된 회차의 몫은 그대로(다음 회차부터).
 #   삼안엔진은 정해진 수만큼만 번호를 만든다 (다 5개씩 만들어 두지 않음). 앱 briefing_buy_card 가 이 몫을 그대로 읽는다.
 ALLOC_RECENT = 8       # 최근 몇 회차 성적을 보나
 ALLOC_MIN = 4          # 이만큼 채점된 회차가 있어야 '좋다'고 본다
 CHANCE = 0.8
+LEAD = "council_muse"  # 기본 2세트 (전 회차 채점 1위)
 
 
 def good(rec):
@@ -81,9 +84,11 @@ def allocation(pop_rec, hyp_rec, eng_recs):
     """→ {popularity, hypothesis, council: {엔진: 세트 수}, total, reasons} (순수 함수). eng_recs = {엔진 key: rec}"""
     def why(name, rec, n):
         return f"{name} {n}세트 — " + ("아직 채점 기록이 적음" if rec[0] < ALLOC_MIN else f"최근 {rec[0]}회차 세트당 {rec[1]:.2f}개 (우연 {CHANCE:.2f})")
-    pop, hyp = (5 if good(pop_rec) else 4), (5 if good(hyp_rec) else 3)
-    council = {k: 1 for k in eng_recs}
-    for k in sorted((k for k in eng_recs if good(eng_recs[k])), key=lambda k: -eng_recs[k][1])[:2]:
+    pop, hyp = (5 if good(pop_rec) else 4), (4 if good(hyp_rec) else 2)
+    council = {k: (2 if k == LEAD else 1) for k in eng_recs}
+    if LEAD in eng_recs and good(eng_recs[LEAD]):
+        council[LEAD] += 1
+    for k in sorted((k for k in eng_recs if k != LEAD and good(eng_recs[k])), key=lambda k: -eng_recs[k][1])[:1]:
         council[k] += 1
     names = {e[0]: e[3] for e in S.ENGINES}
     return {"popularity": pop, "hypothesis": hyp, "council": council, "total": pop + hyp + sum(council.values()),
@@ -204,7 +209,8 @@ def main():
     assert detail_payload("v", [[1, 2, 3, 4, 5, 6]], _d, [])["core"] == []          # 한 세트면 고정수 표시 없음
     _e = {"council_muse": (8, 0.95), "council_gpt": (8, 0.7), "council_claude": (8, 0.85)}
     _a = allocation((7, 1.33), (2, 1.0), _e)   # 비인기 좋음 · 제미나이 기록 적음 · 뮤즈 · 클로드 좋음
-    assert (_a["popularity"], _a["hypothesis"], _a["council"], _a["total"]) == (5, 3, {"council_muse": 2, "council_gpt": 1, "council_claude": 2}, 13), _a
+    assert (_a["popularity"], _a["hypothesis"], _a["council"], _a["total"]) == (5, 2, {"council_muse": 3, "council_gpt": 1, "council_claude": 2}, 13), _a
+    assert allocation((0, 0), (0, 0), {k: (0, 0.0) for k in _e})["council"]["council_muse"] == 2    # 뮤즈는 기본 2세트
     assert allocation((0, 0), (0, 0), {k: (0, 0.0) for k in _e})["total"] == 10                       # 기본 1만 원
     assert allocation((8, 0.9), (8, 0.9), {k: (8, 0.9) for k in _e})["total"] == 15                   # 최대 1만 5천 원
     _w = {10: {1, 2, 3, 4, 5, 6}}

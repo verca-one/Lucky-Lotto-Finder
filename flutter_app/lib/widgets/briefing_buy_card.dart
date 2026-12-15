@@ -30,13 +30,13 @@ Future<Map<String, dynamic>?> loadBriefingAlloc(int target) async {
   return l.isEmpty ? null : Map<String, dynamic>.from(l.first['payload'] as Map);
 }
 
-/// 묶음별 세트 수 (순수 함수) — 몫이 아직 없으면 기본 10세트(비인기 4 · 제미나이 3 · 엔진마다 1)
+/// 묶음별 세트 수 (순수 함수) — 몫이 아직 없으면 기본 10세트(비인기 4 · 뮤즈 2 · 지피티 1 · 클로드 1 · 제미나이 2)
 Map<String, int> buyCounts(Map<String, dynamic>? alloc) {
   final c = Map<String, dynamic>.from(alloc?['council'] as Map? ?? const {});
   return {
     'popularity': (alloc?['popularity'] as num?)?.toInt() ?? 4,
-    for (final k in ['council_muse', 'council_gpt', 'council_claude']) k: (c[k] as num?)?.toInt() ?? 1,
-    'hypothesis': (alloc?['hypothesis'] as num?)?.toInt() ?? 3,
+    for (final k in ['council_muse', 'council_gpt', 'council_claude']) k: (c[k] as num?)?.toInt() ?? (k == 'council_muse' ? 2 : 1),
+    'hypothesis': (alloc?['hypothesis'] as num?)?.toInt() ?? 2,
   };
 }
 
@@ -82,7 +82,7 @@ class BriefingBuyCard extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('$name · ${n[key] ?? kReverseSets}세트', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: c)),
               if (key == 'reverse')
-                Text('위 세트들에 두 번 이상 나온 번호 1~2개 + 아무도 안 쓴 번호. 위 금액과 따로 5천 원 — 맞힐 확률이 높은 게 아니라 비워 둔 번호를 덮습니다.',
+                Text('위 세 묶음 중 두 묶음 이상에 나온 번호 1~2개 + 아무도 안 쓴 번호. 위 금액과 따로 5천 원 — 맞힐 확률이 높은 게 아니라 비워 둔 번호를 덮습니다.',
                     style: TextStyle(fontSize: 11, color: Colors.grey.shade700, height: 1.4)),
               if (mine.isEmpty)
                 Padding(

@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
-"""반대로세트 (rv-1.0) — 2026-12-16 사용자 구상 · 서버(GitHub Actions) 전용 저장
+"""반대로세트 (rv-1.1) — 2026-12-16 사용자 구상 · 서버(GitHub Actions) 전용 저장
+
+rv-1.1 (같은 날 사용자 지적): 공유 번호 = 세 묶음(비인기 · 삼안엔진 · 제미나이) 중 '두 묶음 이상'에 나온 번호.
+  rv-1.0(1255회)은 아무 2세트에만 겹쳐도 공유로 쳐서 같은 묶음 안에서만 겹친 번호(32 = 지피티 · 뮤즈)가 들어갔다. 아래 설명의 '2세트 이상'은 '두 묶음 이상'으로 읽을 것.
 
 본 브리핑에서 사는 세트(비인기 · 삼안엔진 · 제미나이 — 서버가 정한 몫만큼)의 번호를 보고 5세트를 만든다.
   · 공유 번호 = 그 세트들 중 2세트 이상에 나온 번호 → 세트마다 1~2개
@@ -21,14 +24,15 @@ import sys
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-ALGO, VERSION = "reverse_set", "rv-1.0"
+ALGO, VERSION = "reverse_set", "rv-1.1"
 COUNCIL = ["council_muse", "council_gpt", "council_claude"]
 
 
-def reverse_sets(others, seed, n=5):
-    """others = 사는 세트 목록 → (5세트, 공유 번호, 선택 안 된 번호, 모자라서 빌려 쓴 번호) — 순수 함수"""
-    use = Counter(x for s in others for x in s)
-    shared = sorted(x for x in use if use[x] >= 2)
+def reverse_sets(groups, seed, n=5):
+    """groups = 묶음별 사는 세트 목록 [[세트…], …] → (5세트, 공유 번호, 선택 안 된 번호, 모자라서 빌려 쓴 번호) — 순수 함수"""
+    use = Counter(x for g in groups for s in g for x in s)
+    in_groups = Counter(x for g in groups for x in {x for s in g for x in s})
+    shared = sorted(x for x in in_groups if in_groups[x] >= 2)   # 두 묶음 이상에 나온 번호
     unused = [x for x in range(1, 46) if x not in use]
     rest = sorted((x for x in use if use[x] == 1), key=lambda x: x)   # 한 번만 쓰인 번호 — 모자랄 때만
     rng = random.Random(seed)
@@ -79,21 +83,21 @@ def publish(url, key, dry_run=False):
     if not popular:
         print(f"{target}회 비인기 등록 대기(수 0시) — 등록하지 않음")
         return None
-    others = popular[:int(alloc.get("popularity", 4))]
+    groups = [popular[:int(alloc.get("popularity", 4))], []]   # 비인기 · 삼안엔진 (· 제미나이)
     for c in COUNCIL:
         s = reg(c)
         if not s:
             print(f"{target}회 삼안엔진({c}) 등록 대기 — 등록하지 않음")
             return None
-        others += s[:int((alloc.get("council") or {}).get(c, 1))]
+        groups[1] += s[:int((alloc.get("council") or {}).get(c, 1))]
     if hyp:
-        others += hyp[:int(alloc.get("hypothesis", 3))]
+        groups.append(hyp[:int(alloc.get("hypothesis", 2))])
     elif (now + timedelta(hours=9)).weekday() == 2:   # 수요일(KST) — 제미나이를 하루 더 기다림
         print(f"{target}회 제미나이 번호 대기 — 목요일부터는 비인기 · 삼안엔진만 보고 만듦")
         return None
 
-    sets, shared, unused, borrowed = reverse_sets(others, target)
-    print(f"{target}회 반대로세트 — 본 {len(others)}세트 · 공유 번호 {shared} · 선택 안 된 번호 {unused}" + (f" · 모자라 빌린 번호 {borrowed}" if borrowed else ""))
+    sets, shared, unused, borrowed = reverse_sets(groups, target)
+    print(f"{target}회 반대로세트 — 본 {sum(map(len, groups))}세트 · 공유 번호 {shared} · 선택 안 된 번호 {unused}" + (f" · 모자라 빌린 번호 {borrowed}" if borrowed else ""))
     print(" / ".join(" ".join(map(str, s)) for s in sets))
     if len(sets) < 5 or dry_run:
         return sets
@@ -106,15 +110,16 @@ def publish(url, key, dry_run=False):
 
 
 def selfcheck():
-    others = [[1, 2, 3, 4, 5, 6], [1, 2, 7, 8, 9, 10], [11, 12, 13, 14, 15, 16]]
+    others = [[[1, 2, 3, 4, 5, 6], [3, 4, 11, 12, 13, 14]], [[1, 2, 7, 8, 9, 10]], [[11, 12, 13, 14, 15, 16]]]   # 3 · 4 는 한 묶음 안에서만 겹침
     sets, shared, unused, borrowed = reverse_sets(others, 1255)
-    assert shared == [1, 2] and unused == list(range(17, 46)) and not borrowed
+    assert shared == [1, 2, 11, 12, 13, 14] and unused == list(range(17, 46)) and not borrowed
+    shared_ = set(shared)
     assert len(sets) == 5 and sets == reverse_sets(others, 1255)[0]                      # 같은 회차 = 같은 결과
     for s in sets:
-        assert len(set(s)) == 6 and 1 <= len(set(s) & {1, 2}) <= 2 and all(x in (1, 2) or x >= 17 for x in s), s
+        assert len(set(s)) == 6 and 1 <= len(set(s) & shared_) <= 2 and all(x in shared_ or x >= 17 for x in s), s
     # 선택 안 된 번호가 모자라면 덜 쓰인 번호를 빌림
     full = [list(range(i, i + 6)) for i in range(1, 40, 6)] + [[1, 7, 13, 19, 25, 31]]   # 1~42 사용, 43·44·45 만 남음
-    sets, shared, unused, borrowed = reverse_sets(full, 7)
+    sets, shared, unused, borrowed = reverse_sets([full[:4], full[4:]], 7)
     assert unused == [43, 44, 45] and len(borrowed) == 5 and len(sets) == 5
     print("reverse selfcheck ok")
 
