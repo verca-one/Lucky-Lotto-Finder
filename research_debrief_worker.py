@@ -48,6 +48,7 @@ GROUPS = [  # (key, algorithm, 고정 version 또는 None=최신, 이름, 역할
     ("council_muse", "council_muse", None, "뮤즈 엔진 (AI 회의 · 보너스 역전)", "회의 엔진 ⑥ · 매주 판정"),   # 2026-12-15
     ("council_gpt", "council_gpt", None, "지피티 엔진 (AI 회의 · 공백 기간 재등장)", "회의 엔진 ⑦ · 매주 판정"),
     ("council_claude", "council_claude", None, "클로드 엔진 (AI 회의 · 끝수 흐름 + 궁합)", "회의 엔진 ⑧ · 매주 판정"),
+    ("reverse", "reverse_set", None, "반대로세트", "브리핑 추가 5세트 · 수요일"),   # 2026-12-16 · research_reverse.py
 ]
 BRIEFED = ("official", "popularity", "purchase")   # 브리핑이 실제로 추천한 번호 영역
 TIER = {"first": 1, "second": 2}

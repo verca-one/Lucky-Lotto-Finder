@@ -26,6 +26,8 @@ const kHitGroups = [
   HitGroupDef('council_muse', 'council_muse', '⑥ 뮤즈 엔진 · 보너스 역전', '뮤즈'), // 버전은 발전하면 올라감 (null = 그 회차 등록본)
   HitGroupDef('council_gpt', 'council_gpt', '⑦ 지피티 엔진 · 공백 기간', '지피티'),
   HitGroupDef('council_claude', 'council_claude', '⑧ 클로드 엔진 · 끝수 + 궁합', '클로드'),
+  // 반대로세트 (2026-12-16) — 서버 research_reverse.py · research_debrief_worker.GROUPS 와 짝
+  HitGroupDef('reverse', 'reverse_set', '⑨ 반대로세트', '반대로'),
 ];
 
 /// 4등 · 5등은 고정 당첨금 (1~3등은 회차별 research_prize_stats)

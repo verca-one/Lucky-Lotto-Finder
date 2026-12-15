@@ -1,0 +1,139 @@
+# -*- coding: utf-8 -*-
+"""반대로세트 (rv-1.0) — 2026-12-16 사용자 구상 · 서버(GitHub Actions) 전용 저장
+
+본 브리핑에서 사는 세트(비인기 · 삼안엔진 · 제미나이 — 서버가 정한 몫만큼)의 번호를 보고 5세트를 만든다.
+  · 공유 번호 = 그 세트들 중 2세트 이상에 나온 번호 → 세트마다 1~2개
+  · 선택 안 된 번호 = 그 세트들 어디에도 안 나온 번호 → 세트의 나머지 자리
+    (선택 안 된 번호가 모자라면 가장 덜 쓰인 번호로 채우고 그 사실을 저장)
+회차 번호로 난수를 고정한다 — 같은 회차는 항상 같은 결과.
+등록: 비인기(수 0시 KST)가 등록된 뒤 · 판매 마감 전에 research_predictions(reverse_set · rv-1.0)에 한 번, 그 뒤 고정.
+      제미나이 번호가 수요일에도 없으면 목요일부터는 비인기 · 삼안엔진만 보고 만든다.
+번호를 맞히는 힘은 우연과 같다 — 다른 세트가 비워 둔 번호를 덮는 것이 전부다. '확률이 높다'고 쓰지 않는다.
+채점 짝: 앱 briefing_hit_check.kHitGroups ↔ research_debrief_worker.GROUPS.
+
+사용: python research_reverse.py --publish [--dry-run]   ·   python research_reverse.py --selfcheck
+"""
+
+import argparse
+import os
+import random
+import sys
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+
+ALGO, VERSION = "reverse_set", "rv-1.0"
+COUNCIL = ["council_muse", "council_gpt", "council_claude"]
+
+
+def reverse_sets(others, seed, n=5):
+    """others = 사는 세트 목록 → (5세트, 공유 번호, 선택 안 된 번호, 모자라서 빌려 쓴 번호) — 순수 함수"""
+    use = Counter(x for s in others for x in s)
+    shared = sorted(x for x in use if use[x] >= 2)
+    unused = [x for x in range(1, 46) if x not in use]
+    rest = sorted((x for x in use if use[x] == 1), key=lambda x: x)   # 한 번만 쓰인 번호 — 모자랄 때만
+    rng = random.Random(seed)
+    rng.shuffle(rest)
+    pool = unused + rest[:max(0, 8 - len(unused))]   # 한 세트(최대 5자리)를 서로 다르게 뽑을 만큼은 있어야 함
+    out = []
+    for i in range(200):
+        if len(out) == n:
+            break
+        k = min(len(shared), 1 + (len(out) % 2))     # 공유 번호 1개 · 2개를 번갈아
+        s = sorted(rng.sample(shared, k) + rng.sample(pool, 6 - k))
+        if s not in out:
+            out.append(s)
+    return out, shared, unused, [x for x in pool if x not in unused]
+
+
+def publish(url, key, dry_run=False):
+    import requests
+    import research_popularity as pop          # 읽어 쓰기만 (② 수정 금지)
+
+    db = pop.Db(url, key)
+    base = url.rstrip("/") + "/rest/v1/"
+
+    def get(t, params):
+        r = requests.get(base + t, params=params, headers=db.h, timeout=60)
+        r.raise_for_status()
+        return r.json()
+
+    w = get("lotto_winning_numbers", {"select": "round,draw_date", "order": "round.desc", "limit": "1"})[0]
+    target = w["round"] + 1
+    now = datetime.now(timezone.utc)
+    deadline = pop.sales_deadline(w["draw_date"], w["round"])
+    if now >= deadline:
+        print(f"{target}회 판매 마감 뒤 — 등록하지 않음")
+        return None
+    if get("research_predictions", {"select": "sets", "algorithm": f"eq.{ALGO}", "target_round": f"eq.{target}", "limit": "1"}):
+        print(f"{target}회 반대로세트 — 이미 등록")
+        return None
+
+    def reg(algo, extra=None):
+        r = get("research_predictions", {"select": "sets,version", "algorithm": f"eq.{algo}", "target_round": f"eq.{target}",
+                                         "order": "generated_at.desc", "limit": "1", **(extra or {})})
+        return r[0]["sets"] if r else None
+
+    a = get("research_results", {"select": "payload", "research_type": "eq.briefing_alloc", "target_round": f"eq.{target}", "limit": "1"})
+    alloc = a[0]["payload"] if a else {"popularity": 4, "hypothesis": 3}
+    popular, hyp = reg("popularity_pick"), reg("hypothesis_track", {"version": "like.7183*"})
+    if not popular:
+        print(f"{target}회 비인기 등록 대기(수 0시) — 등록하지 않음")
+        return None
+    others = popular[:int(alloc.get("popularity", 4))]
+    for c in COUNCIL:
+        s = reg(c)
+        if not s:
+            print(f"{target}회 삼안엔진({c}) 등록 대기 — 등록하지 않음")
+            return None
+        others += s[:int((alloc.get("council") or {}).get(c, 1))]
+    if hyp:
+        others += hyp[:int(alloc.get("hypothesis", 3))]
+    elif (now + timedelta(hours=9)).weekday() == 2:   # 수요일(KST) — 제미나이를 하루 더 기다림
+        print(f"{target}회 제미나이 번호 대기 — 목요일부터는 비인기 · 삼안엔진만 보고 만듦")
+        return None
+
+    sets, shared, unused, borrowed = reverse_sets(others, target)
+    print(f"{target}회 반대로세트 — 본 {len(others)}세트 · 공유 번호 {shared} · 선택 안 된 번호 {unused}" + (f" · 모자라 빌린 번호 {borrowed}" if borrowed else ""))
+    print(" / ".join(" ".join(map(str, s)) for s in sets))
+    if len(sets) < 5 or dry_run:
+        return sets
+    db.upsert("research_predictions", [{
+        "algorithm": ALGO, "version": VERSION, "target_round": target, "data_end_round": w["round"],
+        "sets": sets, "generated_at": now.isoformat(), "deadline_at": deadline.isoformat(),
+        "pre_deadline": True, "locked": True, "status": "pending"}],
+        on_conflict="algorithm,version,target_round", ignore_duplicates=True)
+    return sets
+
+
+def selfcheck():
+    others = [[1, 2, 3, 4, 5, 6], [1, 2, 7, 8, 9, 10], [11, 12, 13, 14, 15, 16]]
+    sets, shared, unused, borrowed = reverse_sets(others, 1255)
+    assert shared == [1, 2] and unused == list(range(17, 46)) and not borrowed
+    assert len(sets) == 5 and sets == reverse_sets(others, 1255)[0]                      # 같은 회차 = 같은 결과
+    for s in sets:
+        assert len(set(s)) == 6 and 1 <= len(set(s) & {1, 2}) <= 2 and all(x in (1, 2) or x >= 17 for x in s), s
+    # 선택 안 된 번호가 모자라면 덜 쓰인 번호를 빌림
+    full = [list(range(i, i + 6)) for i in range(1, 40, 6)] + [[1, 7, 13, 19, 25, 31]]   # 1~42 사용, 43·44·45 만 남음
+    sets, shared, unused, borrowed = reverse_sets(full, 7)
+    assert unused == [43, 44, 45] and len(borrowed) == 5 and len(sets) == 5
+    print("reverse selfcheck ok")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--publish", action="store_true")
+    ap.add_argument("--dry-run", action="store_true", help="계산만, DB 쓰기 없음")
+    ap.add_argument("--selfcheck", action="store_true")
+    a = ap.parse_args()
+    if a.selfcheck:
+        return selfcheck()
+    url, key = os.environ.get("SUPABASE_URL"), os.environ.get("SUPABASE_KEY")
+    if not url or not key:
+        sys.exit("SUPABASE_URL / SUPABASE_KEY 환경변수가 필요합니다")
+    if not a.dry_run and os.environ.get("GITHUB_ACTIONS") != "true":
+        sys.exit("저장은 서버(GitHub Actions)에서만 합니다. 로컬은 --dry-run 만 허용")
+    publish(url, key, a.dry_run)
+
+
+if __name__ == "__main__":
+    main()

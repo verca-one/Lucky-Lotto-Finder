@@ -20,6 +20,9 @@ void main() {
   test('서버 몫대로 — 성적 좋은 쪽이 늘어남 · 아직 등록 안 된 묶음은 빠짐', () {
     final alloc = {'popularity': 5, 'hypothesis': 3, 'council': {'council_muse': 2, 'council_gpt': 1, 'council_claude': 1}, 'total': 12};
     expect(buyPicks([next], 1260, alloc).length, 12);
+    final wed = HitRound(round: 1260, groups: [...next.groups, g('reverse', 5)]); // 수요일 — 반대로세트는 몫 밖의 추가 5세트
+    expect(buyPicks([wed], 1260, alloc).length, 17);
+    expect(buyPicks([wed], 1260, alloc).last.$1, '1260:reverse:4');
     final early = HitRound(round: 1260, groups: [g('council_muse', 2), g('council_gpt', 1), g('council_claude', 1)]); // 월요일 — 비인기 · 제미나이 전
     expect(buyPicks([early], 1260, alloc).map((e) => e.$2), ['삼안 · 뮤즈 1', '삼안 · 뮤즈 2', '삼안 · 지피티 1', '삼안 · 클로드 1']);
   });

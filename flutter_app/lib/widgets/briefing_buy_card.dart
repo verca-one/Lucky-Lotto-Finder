@@ -16,7 +16,11 @@ const kBuyGroups = [
   ('council_gpt', '삼안 · 지피티', Color(0xFF283593)),
   ('council_claude', '삼안 · 클로드', Color(0xFF283593)),
   ('hypothesis', '제미나이', Color(0xFF4527A0)),
+  // 반대로세트 (2026-12-16) — 위 세트들의 공유 번호 1~2개 + 아무도 안 쓴 번호. 서버 몫(10~15세트) 밖의 추가 5세트
+  ('reverse', '반대로 (추가)', Color(0xFF00695C)),
 ];
+
+const kReverseSets = 5;
 
 /// 서버가 정한 이번 회차 몫 (없으면 null) — research_results(briefing_alloc)
 Future<Map<String, dynamic>?> loadBriefingAlloc(int target) async {
@@ -43,7 +47,7 @@ List<BudgetSet> buyPicks(List<HitRound> rounds, int target, Map<String, dynamic>
   final n = buyCounts(alloc);
   return [
     for (final (key, name, _) in kBuyGroups)
-      for (final (i, s) in (r.groups.where((g) => g.def.key == key).firstOrNull?.sets ?? const <HitSet>[]).take(n[key]!).indexed)
+      for (final (i, s) in (r.groups.where((g) => g.def.key == key).firstOrNull?.sets ?? const <HitSet>[]).take(n[key] ?? kReverseSets).indexed)
         ('$target:$key:$i', '$name ${i + 1}', s.numbers),
   ];
 }
@@ -54,7 +58,7 @@ class BriefingBuyCard extends StatelessWidget {
   final Map<String, dynamic>? alloc;
   const BriefingBuyCard({super.key, required this.target, required this.rounds, this.alloc});
 
-  static const _wait = {'popularity': '수요일 0시에 나옵니다', 'hypothesis': '화요일 17시에 제미나이가 뽑습니다'};
+  static const _wait = {'popularity': '수요일 0시에 나옵니다', 'hypothesis': '화요일 17시에 제미나이가 뽑습니다', 'reverse': '수요일 비인기가 나온 뒤에 만듭니다'};
 
   @override
   Widget build(BuildContext context) {
@@ -76,7 +80,10 @@ class BriefingBuyCard extends StatelessWidget {
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: c.withValues(alpha: 0.35))),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('$name · ${n[key]}세트', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: c)),
+              Text('$name · ${n[key] ?? kReverseSets}세트', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: c)),
+              if (key == 'reverse')
+                Text('위 세트들에 두 번 이상 나온 번호 1~2개 + 아무도 안 쓴 번호. 위 금액과 따로 5천 원 — 맞힐 확률이 높은 게 아니라 비워 둔 번호를 덮습니다.',
+                    style: TextStyle(fontSize: 11, color: Colors.grey.shade700, height: 1.4)),
               if (mine.isEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
