@@ -27,7 +27,7 @@ import '../services/research/set_review.dart';
 import 'ai_week_progress.dart';
 import 'no_overlap_card.dart';
 import 'budget_pick_card.dart';
-import 'briefing_ten_card.dart';
+import 'briefing_buy_card.dart';
 import '../services/research/briefing_hit_check.dart';
 
 const _purple = Color(0xFF4527A0);
@@ -41,7 +41,7 @@ class MasterBriefingSection extends StatefulWidget {
 
 class _MasterBriefingSectionState extends State<MasterBriefingSection> {
   late Future<MasterBriefing> _future;
-  Future<List<HitRound>>? _hits; // 사전 등록 장부 (10세트 고르기) — 새로고침 때 다시 읽음
+  Future<(List<HitRound>, Map<String, dynamic>?)>? _hits; // 사전 등록 장부 · 서버가 정한 몫 — 새로고침 때 다시 읽음
   int _gen = 0; // 새로고침마다 올림 — 안쪽 카드(7183 · 비인기 · 복기 메모 …)도 새로 만들어 다시 읽게
 
   @override
@@ -104,21 +104,26 @@ class _MasterBriefingSectionState extends State<MasterBriefingSection> {
               onPressed: _reload,
             ),
           ]),
-          Text('이번 회차 번호는 삼안엔진(뮤즈 · 지피티 · 클로드)과 안겹침으로 10세트입니다. 제미나이(7183) · 비인기는 브리핑에서 빼고 채점만 계속합니다.',
+          Text('이번 회차 번호는 비인기 · 삼안엔진 · 제미나이입니다. 기본 10세트(만 원), 최근 성적이 좋은 쪽에 세트를 더해 최대 15세트(만 오천 원).',
               style: TextStyle(fontSize: 10.5, color: Colors.grey.shade600)),
           const SizedBox(height: 6),
           // 제미나이 이번 주 진척도 (화~금 나눠 돌리기)
           const AiWeekProgress(),
           const SizedBox(height: 8),
-          // 번호 10세트 (2026-12-15 사용자 지시) — 삼안엔진 + 안겹침, 성적에 따라 몫이 바뀜 (briefing_ten_card.dart)
-          FutureBuilder<List<HitRound>>(
-            future: _hits ??= BriefingHitCheck.load(),
+          // 번호 묶음 (2026-12-16 사용자 지시) — 비인기 · 삼안엔진 · 제미나이, 서버가 정한 몫대로 (briefing_buy_card.dart)
+          FutureBuilder<(List<HitRound>, Map<String, dynamic>?)>(
+            future: _hits ??= () async {
+              final t = b.targetRound;
+              return (await BriefingHitCheck.load(), await loadBriefingAlloc(t).catchError((_) => null));
+            }(),
             builder: (context, snap) {
-              final rounds = snap.data ?? const <HitRound>[];
+              final rounds = snap.data?.$1 ?? const <HitRound>[];
+              final alloc = snap.data?.$2;
+              final total = buyCounts(alloc).values.fold(0, (a, c) => a + c);
               return BriefingSection(
                 key: const ValueKey('buy_section'),
-                title: '이번 회차 번호 — ${b.targetRound}회 · 10세트 (만원)',
-                subtitle: '삼안엔진(뮤즈 · 지피티 · 클로드) + 안겹침',
+                title: '이번 회차 번호 — ${b.targetRound}회 · $total세트',
+                subtitle: '비인기 · 삼안엔진(뮤즈 · 지피티 · 클로드) · 제미나이',
                 icon: Icons.confirmation_number_rounded,
                 color: const Color(0xFFD84315),
                 children: [
@@ -132,9 +137,9 @@ class _MasterBriefingSectionState extends State<MasterBriefingSection> {
                       key: ValueKey('budget_${b.targetRound}'),
                       target: b.targetRound,
                       onApplied: _reload,
-                      loader: () async => tenPicks(rounds, b.targetRound),
+                      loader: () async => buyPicks(rounds, b.targetRound, alloc),
                     ),
-                    BriefingTenCard(target: b.targetRound, rounds: rounds),
+                    BriefingBuyCard(target: b.targetRound, rounds: rounds, alloc: alloc),
                   ],
                   const SizedBox(height: 4),
                   Text('모든 조합의 1등 확률은 같습니다(1/8,145,060). 엔진별 관점과 실전 성적은 관리자 메뉴 › 삼안엔진에서 봅니다.',
@@ -144,7 +149,7 @@ class _MasterBriefingSectionState extends State<MasterBriefingSection> {
             },
           ),
           const SizedBox(height: 12),
-          // 제미나이(7183) — 브리핑 번호에서는 뺐지만 추리 · 법칙은 참고로 (접힌 카드)
+          // 제미나이(7183) 추리 · 법칙 — 참고 (접힌 카드). 사는 세트는 위 묶음의 제미나이 몫
           Agent7183Card(key: ValueKey('a7183_${b.targetRound}'), target: b.targetRound, released: open,
               footer: BriefingDeskMemo(area: 'hypothesis', target: b.targetRound)),
           const SizedBox(height: 12),

@@ -115,7 +115,7 @@ def publish(url, key, dry_run=False):
         if not r:
             print(f"{target}회 삼안엔진({label}) 등록 대기 — 저장·등록하지 않음")
             return None
-        others[label] = r[0]["sets"][:n]
+        others[label] = r[0]["sets"]   # 삼안엔진은 정해진 몫만 등록한다 (2026-12-16)
     use = usage(others.values())
 
     sc = pop.Scorer(data, draws[-1], seed=pop.SEED + target)

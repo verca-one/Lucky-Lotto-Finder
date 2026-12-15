@@ -36,7 +36,7 @@ class _AiWeekProgressState extends State<AiWeekProgress> {
     final now = (widget.clock ?? DateTime.now)();
     final st = s.weekStates(now);
     final done = s.weekDone(now);
-    final today = now.toUtc().add(const Duration(hours: 9)).weekday - 1; // 월=0
+    final today = now.toUtc().add(const Duration(hours: 9)).weekday % 7; // 일=0 … 금=5 (토=6 은 표에 없음)
     final trouble = st.any((e) => e == AiDayState.failed || e == AiDayState.missed);
     final running = s.request?.active ?? false;
     const c = Color(0xFF4527A0);
@@ -54,9 +54,9 @@ class _AiWeekProgressState extends State<AiWeekProgress> {
           const Icon(Icons.timeline_rounded, size: 18, color: c),
           const SizedBox(width: 6),
           const Expanded(
-            child: Text('제미나이 이번 주 진척도', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: c)),
+            child: Text('이번 주 진척도 (일~금)', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: c)),
           ),
-          Text('$done/4${running ? ' · 새로고침 실행 중' : ''}',
+          Text('$done/${kAiWeekPlan.length}${running ? ' · 새로고침 실행 중' : ''}',
               key: const ValueKey('ai_week_count'),
               style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: trouble ? const Color(0xFFC62828) : c)),
         ]),
@@ -64,7 +64,7 @@ class _AiWeekProgressState extends State<AiWeekProgress> {
         ClipRRect(
           borderRadius: BorderRadius.circular(4),
           child: LinearProgressIndicator(
-            value: done / 4,
+            value: done / kAiWeekPlan.length,
             minHeight: 7,
             backgroundColor: Colors.grey.shade200,
             color: trouble ? const Color(0xFFEF6C00) : const Color(0xFF2E7D32),
@@ -84,7 +84,8 @@ class _AiWeekProgressState extends State<AiWeekProgress> {
             ),
         ]),
         const SizedBox(height: 6),
-        Text('화~금 17:05 부터 2시간마다 다음 날 05:05 까지 그날 몫을 시도합니다 (밀린 것부터 차례로). 토요일 추첨 뒤에는 다음 회차 주로 넘어갑니다. 그래도 안 되면 연구소 › AI 부서에서 단계별 [재시도].',
+        Text('일 삼안엔진 조수 → 월 번호 공개(삼안엔진) → 화 제미나이 번호 · 복기 → 수 비인기 · 전략기획부 → 목 스피또 → 금 연금 → 토 추첨. '
+            '화~금 제미나이 몫은 17:05 부터 2시간마다 다음 날 05:05 까지 다시 시도합니다. 안 되면 연구소 › AI 부서에서 단계별 [재시도].',
             style: TextStyle(fontSize: 10.5, color: Colors.grey.shade600)),
         if (trouble && !running)
           const Padding(

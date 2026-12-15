@@ -71,13 +71,16 @@ class AiRequest {
       };
 }
 
-/// 제미나이 요일 나눠 돌리기 — 서버 research_ai_week.py PLAN 과 같은 표 (바꾸면 같이 바꿀 것)
-///   (요일 글자, 이름, 몫) · 연금은 목요일 추첨 · 발표 뒤 금요일 (2026-12-05) · 월요일은 자동 실행 없음
+/// 한 주 일정 — 일요일부터 금요일까지 (2026-12-16 사용자 지시로 다시 구성). 토요일은 추첨.
+///   (요일 글자, 이름, 몫) · 화~금의 제미나이 몫은 서버 research_ai_week.py PLAN 과 같은 표 (바꾸면 같이 바꿀 것)
+///   일 = 삼안엔진 조수(research-council.yml) · 월 = 번호 공개(삼안엔진 등록) · 수 = 비인기(0시) + 전략기획부
 const kAiWeekPlan = <(String, String, List<String>)>[
-  ('화', '7183 · 복기', ['a7183', 'review']),
-  ('수', '전략기획부', ['direction']),
-  ('목', '스피또 추리', ['speetto']),
-  ('금', '연금 추리', ['pension']),
+  ('일', '삼안 조수', ['council_evolve']),
+  ('월', '번호 공개', ['council_reg']),
+  ('화', '제미나이 · 복기', ['a7183', 'review']),
+  ('수', '비인기 · 전략', ['popularity', 'direction']),
+  ('목', '스피또', ['speetto']),
+  ('금', '연금', ['pension']),
 ];
 
 enum AiDayState { done, failed, missed, wait }
@@ -94,36 +97,35 @@ class AiDeptStatus {
   final Set<String> activeParts;
   const AiDeptStatus(this.items, this.request, {this.week = const {}, this.nextRound = 0, this.activeParts = const {}});
 
-  /// 이번 주 월요일 0시 KST — 토요일 20시(추첨 마감) 뒤 · 일요일은 이미 다음 회차 주로 본다 (2026-12-06 사용자 지시: 토요일 지나면 지난주 것은 닫기)
+  /// 이번 주의 시작 = 일요일 0시 KST (한 주 = 일~금, 토 추첨). 토요일 20시(판매 마감) 뒤는 이미 다음 주로 본다
   static DateTime weekStart(DateTime now) {
     final k = now.toUtc().add(const Duration(hours: 9));
-    final mon = DateTime.utc(k.year, k.month, k.day).subtract(Duration(days: k.weekday - 1, hours: 9));
-    final next = k.weekday == DateTime.sunday || (k.weekday == DateTime.saturday && k.hour >= 20);
-    return next ? mon.add(const Duration(days: 7)) : mon;
+    final sun = DateTime.utc(k.year, k.month, k.day).subtract(Duration(days: k.weekday % 7, hours: 9)); // 이번 주 일요일 0시 KST
+    return k.weekday == DateTime.saturday && k.hour >= 20 ? sun.add(const Duration(days: 7)) : sun;
   }
 
-  /// 요일별 상태 (월~금) — 17:05 부터 2시간마다 다음 날 05:05 까지 시도하므로, 다음 날 06:30 이 지나도 기록이 없으면 '안 돎'
+  /// 이번 주가 겨냥하는 추첨 회차 (달력으로 계산 — 1회 = 2002-12-07 토). 당첨번호 수집이 늦어도 지난 회차를 이번 주 것으로 읽지 않게
+  static int targetRound(DateTime now) {
+    final sat = weekStart(now).add(const Duration(hours: 9, days: 6)); // 그 주 토요일 (KST 날짜)
+    return DateTime.utc(sat.year, sat.month, sat.day).difference(DateTime.utc(2002, 12, 7)).inDays ~/ 7 + 1;
+  }
+
+  /// 요일별 상태 (일~금) — 그날 몫은 다음 날 05:05 까지 다시 시도하므로, 다음 날 06:30 이 지나도 기록이 없으면 '안 돎'
   List<AiDayState> weekStates(DateTime now) {
-    final k = now.toUtc().add(const Duration(hours: 9));
-    // 재시도 창까지 끝난 요일 수 (서버 plan_day 와 같은 기준) — 새 주가 아직 안 시작했으면(토 추첨 뒤 · 일) 0
-    final passed = now.isBefore(weekStart(now)) ? 0 : k.subtract(const Duration(hours: 6, minutes: 30)).weekday - 1;
-    // 토 추첨 뒤 · 일요일 — 당첨번호 수집 전이면 지난 회차 7183 결과가 '다음 회차'로 읽혀 화요일이 완료로 보였다 (2026-12-13)
-    if (now.isBefore(weekStart(now))) return [for (final _ in kAiWeekPlan) AiDayState.wait];
+    final start = weekStart(now);
+    if (now.isBefore(start)) return [for (final _ in kAiWeekPlan) AiDayState.wait]; // 토 판매 마감 뒤 — 새 주 시작 전
+    final passed = now.toUtc().subtract(const Duration(hours: 6, minutes: 30)).difference(start).inHours ~/ 24; // 재시도 창까지 끝난 날 수
     return [
-      for (final d in kAiWeekPlan)
+      for (final (i, d) in kAiWeekPlan.indexed) // i = 일요일부터 며칠째
         () {
-          final i = '월화수목금'.indexOf(d.$1); // 요일 (월 = 0)
-          final parts = d.$3;
-          if (parts.every((p) => week[p] == true)) return AiDayState.done;
-          if (parts.any((p) => week[p] == false)) return AiDayState.failed;
-          // 토 추첨 뒤 · 일요일엔 7183 · 복기 몫이 새 회차 것으로 바뀌어 비어 보임 → '안 돎'이 아니라 예정
-          if (d.$3.contains('a7183') && k.weekday >= 6) return AiDayState.wait;
+          if (d.$3.every((p) => week[p] == true)) return AiDayState.done;
+          if (d.$3.any((p) => week[p] == false)) return AiDayState.failed;
           return i < passed ? AiDayState.missed : AiDayState.wait;
         }(),
     ];
   }
 
-  /// 이번 주 끝난 몫 수 / 전체 (화~금 4일)
+  /// 이번 주 끝난 날 수 / 전체 (일~금 6일)
   int weekDone(DateTime now) => weekStates(now).where((e) => e == AiDayState.done).length;
 
   /// 모두 정상이면 '원활'
@@ -149,6 +151,7 @@ class AiDeptStatus {
     List<Map<String, dynamic>> requests = const [],   // 최근 요청들 (최신 먼저) — request 를 안 주면 여기서 고름
     DateTime? now,
     int nextRound = 0,
+    Map<String, bool?> extra = const {}, // council_evolve · council_reg · popularity (이번 회차 등록 여부)
   }) {
     final all = [if (request != null) request, ...requests];
     final active = [for (final r in all) if (r['status'] != 'done') r];
@@ -159,6 +162,7 @@ class AiDeptStatus {
       // 화요일 17시 전 대기는 아직 안 돈 것 (실패 아님)
       'a7183': a7183 == null || '${a7183['ai_error']}'.contains('화요일 17시') ? null : (a7183['source'] == 'gemini' || a7183['source'] == 'claude'),
       'review': review == null ? null : review['source'] == 'gemini',
+      ...extra,
     };
     for (final (kind, part) in [('ai_direction', 'direction'), ('ai_pension', 'pension'), ('ai_speetto', 'speetto')]) {
       final mine = runs.where((x) => x['kind'] == kind && (DateTime.tryParse('${x['created_at']}')?.isBefore(since) == false));
@@ -211,8 +215,22 @@ class AiDeptStatus {
 
   static Future<AiDeptStatus> load() async {
     final db = Supabase.instance.client;
-    final w = await db.from('lotto_winning_numbers').select('round').order('round', ascending: false).limit(1);
-    final next = (w as List).isEmpty ? 0 : (w.first['round'] as num).toInt() + 1;
+    final next = targetRound(DateTime.now()); // 이번 주가 겨냥하는 회차 (달력 기준)
+    // 일 삼안 조수 · 월 번호 공개 · 수 비인기 — 이번 회차 기록이 있는지
+    Future<bool?> has(String table, String col, String pattern, int need) async {
+      try {
+        final r = await db.from(table).select('target_round').like(col, pattern).eq('target_round', next).limit(need);
+        return (r as List).length >= need ? true : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final extra = {
+      'council_evolve': await has('research_results', 'research_type', 'council_evolve', 3),
+      'council_reg': await has('research_predictions', 'algorithm', 'council_%', 3),
+      'popularity': await has('research_predictions', 'algorithm', 'popularity_pick', 1),
+    };
     final a = await db.from('research_results').select('payload->>source,payload->>quota_until,payload->>ai_error')
         .eq('research_type', 'agent_7183').eq('target_round', next).order('created_at', ascending: false).limit(1);
     final rv = await db.from('research_results').select('payload->>source,payload->>ai_error')
@@ -225,6 +243,7 @@ class AiDeptStatus {
     } catch (_) {} // 표가 아직 없으면(SQL 미실행) 요청 없음으로
     return fromRows(
       nextRound: next,
+      extra: extra,
       a7183: (a as List).isEmpty ? null : Map<String, dynamic>.from(a.first),
       review: (rv as List).isEmpty ? null : Map<String, dynamic>.from(rv.first),
       runs: [for (final r in runs as List) Map<String, dynamic>.from(r)],

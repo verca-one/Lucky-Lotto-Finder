@@ -6,7 +6,7 @@
     (promoted), 아니면 버린다(dropped). 후보가 있는 동안은 조수를 부르지 않는다.
   ▸ 후보가 없으면 — 조수(제미나이)에게 그 엔진의 관점 · 지금 함수 · 되짚기 성적 · 최근 실전 결과를 주고, 같은 관점 안에서 고친 함수 하나를 받는다.
     받은 함수는 안전 검사 뒤 두 구간(51~300회 · 301회~최신)에 맞춰 보고, 두 구간 모두 지금 버전보다 좋아야 후보(candidate)가 된다. 아니면 탈락(rejected).
-후보는 research_council.py 가 지금 버전과 나란히 매주 사전 등록한다 (algorithm = 엔진 key + '_cand').
+후보는 따로 등록하지 않는다 — 후보가 된 뒤 추첨된 회차에 후보 · 지금 함수를 그대로 대어 5세트 기준으로 비교한다.
 조수가 답하지 못하면 아무것도 저장하지 않고 다음 실행에서 다시 부른다. 엔진의 관점은 lotto_council/state.ENGINES 에 고정.
 읽기: lotto_winning_numbers · research_predictions (읽기 전용). 쓰기: research_results(council_evolve).
 
@@ -130,8 +130,13 @@ def publish(url, key, dry_run=False):
             continue
         if st["cand"]:
             c = st["cand"]
-            cand_rec = real_record(regs, wins, k + "_cand", c["from_round"])
-            cur_rec = real_record(regs, wins, k, c["from_round"])
+            # 후보가 된 뒤 추첨된 회차에 두 함수를 그대로 대어 본다 (함수는 그 전에 고정됐으므로 실전과 같다 · 5세트 기준)
+            i0 = rounds.index(c["from_round"]) if c["from_round"] in rounds else len(rounds)
+            def rec_of(code):
+                if i0 >= len(rounds):
+                    return (0, 0.0)
+                return (len(rounds) - i0, sandbox.run(code, "backtest", draws, [[i0, len(rounds)]])["spans"][0]["avg"])
+            cand_rec, cur_rec = rec_of(c["code"]), rec_of(st["cur_code"])
             d = decide(cand_rec, cur_rec)
             if d is None:
                 print(f"{target}회 {k} — 후보 {c['ver']} 실전 {cand_rec[0]}/{S.CAND_ROUNDS}회차 (후보 {cand_rec[1]:.2f} · 지금 {cur_rec[1]:.2f})")

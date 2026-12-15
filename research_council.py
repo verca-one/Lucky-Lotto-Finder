@@ -5,7 +5,7 @@
   ⑦ 지피티 엔진 council_gpt · gpt-1  — 생존분석: 미출현 기간별 재등장 확률 (…/gpt_1_공백기간_재등장.py)
 엔진은 그 AI 의 관점을 대표한다 (2026-12-15 사용자 지시) — 지피티 2안은 뮤즈의 보너스 관점을 빌린 것이라, 지피티 고유 관점인 1안을 쓴다.
 처음 함수 파일은 고치지 않는다. 버전은 조수(제미나이)가 낸 안이 두 구간 채점 + 실전 후보 16회차를 통과할 때만 올라간다
-(research_council_evolve.py · lotto_council/state.py). 후보는 algorithm 뒤에 '_cand' 를 붙여 지금 버전과 나란히 등록한다.
+(research_council_evolve.py · lotto_council/state.py). 후보는 등록하지 않는다 — 함수가 고정돼 있어 그 뒤 회차에 그대로 대어 보면 된다(발전 워커가 계산).
 등록: 월요일 공개 뒤 · 판매 마감 전에 research_predictions 에 한 번, 그 뒤 고정. 채점은 당첨 확인 · 회차 검증이 한다.
 읽기: lotto_winning_numbers (읽기 전용). 되짚기 성적은 lotto_council/결과.md — 실전 판정은 1255회부터.
 
@@ -52,16 +52,57 @@ def number_stats(draws):
     return out, pb
 
 
-def detail_payload(ver, sets, draws, backtest):
+def detail_payload(ver, sets, draws, backtest, code=""):
     """엔진 한 회차의 상세 — 고정수 · 번호별 근거 · 되짚기 (순수 함수)"""
     st, pb = number_stats(draws)
     use = {}
     for s_ in sets:
         for x in s_:
             use[x] = use.get(x, 0) + 1
-    return {"version": ver, "sets": sets, "prev_bonus": pb, "core": sorted(x for x, c in use.items() if c == len(sets)),
+    return {"version": ver, "sets": sets, "prev_bonus": pb, "core": sorted(x for x, c in use.items() if c == len(sets) and len(sets) > 1),
             "numbers": [dict(st[x], n=x, used=use[x]) for x in sorted(use, key=lambda x: (-use[x], x))],
-            "backtest": backtest}
+            "backtest": backtest, "code": code}   # code = 그 버전의 함수 원문 (연구소 '알고리즘' 구역)
+
+
+# ── 본 브리핑 몫 (2026-12-16 사용자 지시) — 비인기 · 삼안엔진 · 제미나이, 1만 원(10세트)에서 성적이 좋으면 1만 5천 원(15세트)까지
+#   기본: 비인기 4 · 제미나이 3 · 삼안엔진 3(엔진마다 1) = 10세트. 최근 성적이 우연(세트당 0.80개)을 넘는 쪽에 세트를 더 준다.
+#   삼안엔진은 정해진 수만큼만 번호를 만든다 (다 5개씩 만들어 두지 않음). 앱 briefing_buy_card 가 이 몫을 그대로 읽는다.
+ALLOC_RECENT = 8       # 최근 몇 회차 성적을 보나
+ALLOC_MIN = 4          # 이만큼 채점된 회차가 있어야 '좋다'고 본다
+CHANCE = 0.8
+
+
+def good(rec):
+    """rec = (채점 회차 수, 세트당 맞은 개수)"""
+    return rec[0] >= ALLOC_MIN and rec[1] > CHANCE
+
+
+def allocation(pop_rec, hyp_rec, eng_recs):
+    """→ {popularity, hypothesis, council: {엔진: 세트 수}, total, reasons} (순수 함수). eng_recs = {엔진 key: rec}"""
+    def why(name, rec, n):
+        return f"{name} {n}세트 — " + ("아직 채점 기록이 적음" if rec[0] < ALLOC_MIN else f"최근 {rec[0]}회차 세트당 {rec[1]:.2f}개 (우연 {CHANCE:.2f})")
+    pop, hyp = (5 if good(pop_rec) else 4), (5 if good(hyp_rec) else 3)
+    council = {k: 1 for k in eng_recs}
+    for k in sorted((k for k in eng_recs if good(eng_recs[k])), key=lambda k: -eng_recs[k][1])[:2]:
+        council[k] += 1
+    names = {e[0]: e[3] for e in S.ENGINES}
+    return {"popularity": pop, "hypothesis": hyp, "council": council, "total": pop + hyp + sum(council.values()),
+            "reasons": [why("비인기", pop_rec, pop), why("제미나이", hyp_rec, hyp)] + [why(names.get(k, k) + " 엔진", eng_recs[k], council[k]) for k in council]}
+
+
+def reg_record(regs, wins, pick):
+    """등록본의 최근 성적 — pick(행) 이 참인 등록 중 추첨된 최근 ALLOC_RECENT 회차: (회차 수, 세트당 맞은 개수)"""
+    by = {}
+    for r in regs:
+        if pick(r) and r["target_round"] in wins:
+            by[r["target_round"]] = r          # 같은 회차는 나중 것(최신 버전)
+    hits = sets = 0
+    last = sorted(by)[-ALLOC_RECENT:]
+    for t in last:
+        for s_ in by[t]["sets"]:
+            hits += len(set(s_) & wins[t])
+            sets += 1
+    return len(last), (hits / sets if sets else 0.0)
 
 
 def publish(url, key, dry_run=False):
@@ -87,13 +128,31 @@ def publish(url, key, dry_run=False):
     if not ok:
         print(f"{target}회 {reason} — 등록하지 않음")
         return
-    states = S.load_states(get)   # 지금 버전 · 후보 (발전 기록에서 — research_council_evolve.py)
-    jobs = []
-    for key_, _ver, _fname, _name, _view in S.ENGINES:
-        st = states[key_]
-        jobs.append((key_, st["cur_ver"], st["cur_code"]))
-        if st["cand"] and target >= st["cand"]["from_round"]:
-            jobs.append((key_ + "_cand", st["cand"]["ver"], st["cand"]["code"]))   # 후보 — 지금 버전과 나란히 채점
+    states = S.load_states(get)   # 지금 버전 (발전 기록에서 — research_council_evolve.py)
+    # 이번 회차 몫 — 한 번 정하면 고정 (등록 세트 수와 어긋나지 않게)
+    old = get("research_results", {"select": "payload", "research_type": "eq.briefing_alloc", "target_round": f"eq.{target}", "limit": "1"})
+    if old:
+        alloc = old[0]["payload"]
+    else:
+        win_sets = {x["round"]: set(d[:6]) for x, d in zip(wins, draws)}
+        regs = get("research_predictions", {"select": "algorithm,version,target_round,sets,generated_at", "order": "generated_at.asc", "limit": "3000",
+                                            "algorithm": "in.(popularity_pick,hypothesis_track)", "target_round": f"gte.{target - 30}"})
+        eng = {}
+        for key_, *_ in S.ENGINES:   # 엔진은 지금 함수를 최근 회차에 그대로 대어 본 성적 (5세트 기준 — 한두 세트로는 운이 너무 큼)
+            try:
+                b = sandbox.run(states[key_]["cur_code"], "backtest", draws, [[len(draws) - ALLOC_RECENT, len(draws)]])["spans"][0]
+                eng[key_] = (ALLOC_RECENT, b["avg"])
+            except Exception as e:
+                print(f"{key_} 최근 성적 계산 실패: {str(e)[:120]}")
+                eng[key_] = (0, 0.0)
+        alloc = allocation(reg_record(regs, win_sets, lambda r: r["algorithm"] == "popularity_pick"),
+                           reg_record(regs, win_sets, lambda r: r["algorithm"] == "hypothesis_track" and str(r["version"]).startswith("7183")), eng)
+        print(f"{target}회 몫 — {alloc['total']}세트: " + " / ".join(alloc["reasons"]))
+        if not dry_run:
+            db.upsert("research_results", [{"research_type": "briefing_alloc", "model_version": "ba-1.0", "training_end_round": w["round"],
+                                            "target_round": target, "payload": alloc}],
+                      on_conflict="research_type,model_version,training_end_round,target_round")
+    jobs = [(key_, states[key_]["cur_ver"], states[key_]["cur_code"], int(alloc["council"].get(key_, 1))) for key_, *_ in S.ENGINES]
     def save_detail(algo, ver, sets, code):
         """삼안엔진 화면용 상세 (회차당 한 번) — 번호별 근거 · 고정수 · 그 버전의 두 구간 되짚기"""
         if dry_run or get("research_results", {"select": "id", "research_type": "eq.council_detail", "model_version": f"eq.{algo}",
@@ -106,17 +165,17 @@ def publish(url, key, dry_run=False):
             print(f"{target}회 {algo} — 되짚기 실패(상세는 번호 근거만): {str(e)[:120]}")
             bt = []
         db.upsert("research_results", [{"research_type": "council_detail", "model_version": algo, "training_end_round": w["round"],
-                                        "target_round": target, "payload": detail_payload(ver, sets, draws, bt)}],
+                                        "target_round": target, "payload": detail_payload(ver, sets, draws, bt, code)}],
                   on_conflict="research_type,model_version,training_end_round,target_round")
 
-    for algo, ver, code in jobs:
+    for algo, ver, code, n_sets in jobs:
         reg = get("research_predictions", {"select": "sets,version", "algorithm": f"eq.{algo}", "target_round": f"eq.{target}"})
         if reg:
             print(f"{target}회 {algo} — 이미 등록: " + " / ".join(" ".join(map(str, s)) for s in reg[0]["sets"]))
             save_detail(algo, reg[0]["version"], reg[0]["sets"], code)
             continue
         try:
-            sets = sandbox.run(code, "predict", draws, timeout=120)["sets"]
+            sets = sandbox.run(code, "predict", draws, timeout=120)["sets"][:n_sets]   # 정해진 몫만큼만 만든다
         except Exception as e:
             print(f"{target}회 {algo} {ver} — 번호를 못 냄: {str(e)[:200]}")
             continue
@@ -142,6 +201,14 @@ def main():
     assert _pb == 9 and _st[7]["bonus"] == 1 and _st[1]["main"] == 2 and _st[1]["gap"] == 0 and _st[2]["gap"] == 2 and _st[7]["end10"] == 2
     _p = detail_payload("v", [[1, 2, 3, 4, 5, 6], [1, 2, 3, 7, 8, 9]], _d, [])
     assert _p["core"] == [1, 2, 3] and _p["numbers"][0]["used"] == 2 and len(_p["numbers"]) == 9
+    assert detail_payload("v", [[1, 2, 3, 4, 5, 6]], _d, [])["core"] == []          # 한 세트면 고정수 표시 없음
+    _e = {"council_muse": (8, 0.95), "council_gpt": (8, 0.7), "council_claude": (8, 0.85)}
+    _a = allocation((7, 1.33), (2, 1.0), _e)   # 비인기 좋음 · 제미나이 기록 적음 · 뮤즈 · 클로드 좋음
+    assert (_a["popularity"], _a["hypothesis"], _a["council"], _a["total"]) == (5, 3, {"council_muse": 2, "council_gpt": 1, "council_claude": 2}, 13), _a
+    assert allocation((0, 0), (0, 0), {k: (0, 0.0) for k in _e})["total"] == 10                       # 기본 1만 원
+    assert allocation((8, 0.9), (8, 0.9), {k: (8, 0.9) for k in _e})["total"] == 15                   # 최대 1만 5천 원
+    _w = {10: {1, 2, 3, 4, 5, 6}}
+    assert reg_record([{"target_round": 10, "sets": [[1, 2, 3, 40, 41, 42]]}, {"target_round": 11, "sets": [[1, 2, 3, 4, 5, 6]]}], _w, lambda r: True) == (1, 3.0)
     url, key = os.environ.get("SUPABASE_URL"), os.environ.get("SUPABASE_KEY")
     if not url or not key:
         sys.exit("SUPABASE_URL / SUPABASE_KEY 환경변수가 필요합니다")

@@ -45,17 +45,18 @@ void main() {
     expect(AiRequest.fmt(const Duration(hours: 1, minutes: 5)), '1시간 5분');
   });
 
-  test('토요일 추첨(20시) 뒤 · 일요일은 다음 회차 주 — 지난주 결과는 닫고 모두 대기', () {
+  test('한 주 = 일~금 · 토요일 판매 마감(20시) 뒤는 다음 주 — 겨냥 회차는 달력으로', () {
     final sat21 = DateTime.utc(2026, 12, 5, 12); // 토 21:00 KST
-    expect(AiDeptStatus.weekStart(sat21), DateTime.utc(2026, 12, 6, 15)); // 다음 월 0시 KST
-    expect(AiDeptStatus.weekStart(DateTime.utc(2026, 12, 5, 10)), DateTime.utc(2026, 11, 29, 15)); // 토 19:00 = 이번 주
+    expect(AiDeptStatus.weekStart(sat21), DateTime.utc(2026, 12, 5, 15)); // 다음 일요일(12/6) 0시 KST
+    expect(AiDeptStatus.weekStart(DateTime.utc(2026, 12, 5, 10)), DateTime.utc(2026, 11, 28, 15)); // 토 19:00 = 이번 주(11/29 일 시작)
+    expect(AiDeptStatus.targetRound(DateTime.utc(2026, 12, 5, 10)), 1253); // 12/5 추첨
+    expect(AiDeptStatus.targetRound(sat21), 1254); // 마감 뒤 → 12/12 추첨
+    expect(AiDeptStatus.targetRound(DateTime.utc(2026, 12, 6, 3)), 1254); // 일요일
     final st = AiDeptStatus.fromRows(
         a7183: {'source': 'rule', 'ai_error': '1254회 ④ 번호는 화요일 17시(KST)에 제미나이가 뽑습니다'}, review: null, nextRound: 1254,
         runs: [{'kind': 'ai_direction', 'status': 'ok', 'created_at': '2026-12-02T17:00:00Z'}], now: DateTime.utc(2026, 12, 6, 3));
-    expect(st.weekStates(DateTime.utc(2026, 12, 6, 3)), [AiDayState.wait, AiDayState.wait, AiDayState.wait, AiDayState.wait]);
-    // 일요일 · 당첨번호 수집 전 — 지난 회차 7183(제미나이 참여)이 '다음 회차'로 읽혀도 화요일을 완료로 세지 않음
-    final stale = AiDeptStatus.fromRows(a7183: {'source': 'gemini'}, review: {'source': 'gemini'}, nextRound: 1254, now: DateTime.utc(2026, 12, 12, 20));
-    expect(stale.weekDone(DateTime.utc(2026, 12, 12, 20)), 0);
+    expect(st.weekStates(DateTime.utc(2026, 12, 6, 3)), [for (var i = 0; i < 6; i++) AiDayState.wait]); // 일요일 낮 — 아직 아무 날도 안 지남
+    expect(st.weekStates(sat21), [for (var i = 0; i < 6; i++) AiDayState.wait]); // 마감 뒤 — 새 주 시작 전
   });
 
   test('본 브리핑 머리 회차 · 날짜', () {
@@ -171,27 +172,29 @@ void main() {
 
   test('이번 주 진척도 — 요일별 완료 · 실패 · 안 돎 · 예정', () {
     final wed = DateTime.utc(2026, 11, 25, 22); // 목 07:00 KST — 수요일 창(다음 날 05:05 까지 재시도)이 끝난 뒤
-    expect(AiDeptStatus.weekStart(wed), DateTime.utc(2026, 11, 22, 15));
+    expect(AiDeptStatus.weekStart(wed), DateTime.utc(2026, 11, 21, 15)); // 11/22 일 0시 KST
     final s = AiDeptStatus.fromRows(
       now: wed,
       a7183: {'source': 'gemini'},
       review: {'source': 'gemini'},
+      extra: const {'council_evolve': true, 'council_reg': null, 'popularity': true},
       runs: [
         {'kind': 'ai_direction', 'status': 'failed', 'created_at': '2026-11-24T08:10:00Z'},
         {'kind': 'ai_pension', 'status': 'success', 'created_at': '2026-11-18T08:10:00Z'}, // 지난주 — 이번 주엔 안 돎
       ],
     );
-    expect(s.weekStates(wed), [AiDayState.done, AiDayState.failed, AiDayState.wait, AiDayState.wait]); // 화 7183 · 복기 · 수 전략기획부 · 목 스피또 · 금 연금
-    expect(s.weekDone(wed), 1);
+    // 일 삼안 조수 완료 · 월 번호 공개 기록 없음(안 돎) · 화 완료 · 수 전략 실패 · 목 · 금 예정
+    expect(s.weekStates(wed), [AiDayState.done, AiDayState.missed, AiDayState.done, AiDayState.failed, AiDayState.wait, AiDayState.wait]);
+    expect(s.weekDone(wed), 2);
   });
 
-  testWidgets('브리핑 진척도 상자 — 1/4 · 문제 있으면 연구소 새로고침 안내', (t) async {
+  testWidgets('브리핑 진척도 상자 — 1/6 · 문제 있으면 연구소 새로고침 안내', (t) async {
     final wed = DateTime.utc(2026, 11, 25, 10);
     final s = AiDeptStatus.fromRows(now: wed, a7183: {'source': 'gemini'}, review: {'source': 'gemini'},
         runs: [{'kind': 'ai_direction', 'status': 'failed', 'created_at': '2026-11-24T08:10:00Z'}]);
     await t.pumpWidget(MaterialApp(home: Scaffold(body: AiWeekProgress(loader: () async => s, clock: () => wed))));
     await t.pumpAndSettle();
-    expect(find.text('1/4'), findsOneWidget);
+    expect(find.text('1/6'), findsOneWidget);
     expect(find.text('완료'), findsOneWidget);
     expect(find.text('실패'), findsOneWidget);
     expect(find.byKey(const ValueKey('ai_week_hint')), findsOneWidget);
