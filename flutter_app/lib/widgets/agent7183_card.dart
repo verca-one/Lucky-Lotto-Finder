@@ -20,7 +20,9 @@ class Agent7183Card extends StatefulWidget {
 
   /// 카드 맨 아래에 붙이는 것 (AI 브리핑전담부서 메모)
   final Widget? footer;
-  const Agent7183Card({super.key, required this.target, this.released = true, this.loader, this.footer});
+  /// 번호 5세트 구역을 보일지 — 본 브리핑은 위 '이번 주 추천번호' 묶음에 모아 보여 주므로 끈다 (2026-12-16)
+  final bool showSets;
+  const Agent7183Card({super.key, required this.target, this.released = true, this.loader, this.footer, this.showSets = true});
   @override
   State<Agent7183Card> createState() => _Agent7183CardState();
 }
@@ -130,6 +132,7 @@ class _Agent7183CardState extends State<Agent7183Card> {
               style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: _goldInk)),
         ),
       // ── 번호 5세트
+      if (widget.showSets) ...[
       Row(children: [
         Icon(Icons.confirmation_number_rounded, size: 16, color: accent),
         const SizedBox(width: 4),
@@ -157,6 +160,7 @@ class _Agent7183CardState extends State<Agent7183Card> {
               ]),
             ),
           ),
+      ],
       // ── 주중에 제미나이가 답해 추가한 번호 — 위 월요일 등록 번호는 그대로, 이건 별도 기록
       if (a.lateSets.isNotEmpty)
         Container(

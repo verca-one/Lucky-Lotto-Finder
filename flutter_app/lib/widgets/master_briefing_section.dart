@@ -122,7 +122,7 @@ class _MasterBriefingSectionState extends State<MasterBriefingSection> {
               final total = buyCounts(alloc).values.fold(0, (a, c) => a + c);
               return BriefingSection(
                 key: const ValueKey('buy_section'),
-                title: '이번 회차 번호 — ${b.targetRound}회 · $total세트',
+                title: '이번 주 추천번호 — ${b.targetRound}회 · ${buyWon(total)}',
                 subtitle: '비인기 · 삼안엔진(뮤즈 · 지피티 · 클로드) · 제미나이 · 반대로',
                 icon: Icons.confirmation_number_rounded,
                 color: const Color(0xFFD84315),
@@ -150,7 +150,7 @@ class _MasterBriefingSectionState extends State<MasterBriefingSection> {
           ),
           const SizedBox(height: 12),
           // 제미나이(7183) 추리 · 법칙 — 참고 (접힌 카드). 사는 세트는 위 묶음의 제미나이 몫
-          Agent7183Card(key: ValueKey('a7183_${b.targetRound}'), target: b.targetRound, released: open,
+          Agent7183Card(key: ValueKey('a7183_${b.targetRound}'), target: b.targetRound, released: open, showSets: false,
               footer: BriefingDeskMemo(area: 'hypothesis', target: b.targetRound)),
           const SizedBox(height: 12),
           _storeCard(b, '4'),

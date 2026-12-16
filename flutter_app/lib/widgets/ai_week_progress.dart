@@ -79,7 +79,8 @@ class _AiWeekProgressState extends State<AiWeekProgress> {
                 const SizedBox(height: 3),
                 Text(d.$1, style: TextStyle(fontSize: 12, fontWeight: i == today ? FontWeight.w900 : FontWeight.w700)),
                 Text(d.$2, textAlign: TextAlign.center, style: TextStyle(fontSize: 9.5, color: Colors.grey.shade700, height: 1.2)),
-                Text(_label(st[i]), style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: _color(st[i]))),
+                // 몫이 둘인 날(수 = 비인기 0시 · 전략 17시)에 하나만 끝났으면 '예정' 대신 무엇이 끝났는지
+                Text(st[i] == AiDayState.wait && d.$3.any((p) => s.week[p] == true) ? '일부 완료' : _label(st[i]), style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: _color(st[i]))),
               ]),
             ),
         ]),

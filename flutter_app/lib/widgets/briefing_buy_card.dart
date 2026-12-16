@@ -15,11 +15,14 @@ const kBuyGroups = [
   ('council_muse', '삼안 · 뮤즈', Color(0xFF283593)),
   ('council_gpt', '삼안 · 지피티', Color(0xFF283593)),
   ('council_claude', '삼안 · 클로드', Color(0xFF283593)),
-  ('hypothesis', '제미나이', Color(0xFF4527A0)),
+  ('hypothesis', '제미나이 추천번호', Color(0xFF4527A0)),
   // 반대로세트 (2026-12-16) — 위 세트들의 공유 번호 1~2개 + 아무도 안 쓴 번호. 서버 몫(10~15세트) 밖의 추가 5세트
   ('reverse', '반대로', Color(0xFF00695C)),
 ];
 
+
+/// 세트 수 → 금액 글자 (1세트 = 1,000원)
+String buyWon(int sets) => sets == 0 ? '0원' : '$sets,000원';
 
 /// 서버가 정한 이번 회차 몫 (없으면 null) — research_results(briefing_alloc)
 Future<Map<String, dynamic>?> loadBriefingAlloc(int target) async {
@@ -67,8 +70,9 @@ class BriefingBuyCard extends StatelessWidget {
     final total = n.values.fold(0, (a, b) => a + b);
     final reasons = [for (final x in (alloc?['reasons'] as List? ?? const [])) '$x'];
     return Column(key: const ValueKey('briefing_buy'), crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('이번 회차 $total세트 (${total}천 원) — 뮤즈는 늘 5세트, 나머지는 최근 성적이 우연을 넘는 쪽에 세트를 더합니다',
-          key: const ValueKey('buy_total'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+      Text('이번 주 추천번호 ${buyWon(total)} ($total세트)',
+          key: const ValueKey('buy_total'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Color(0xFFBF360C))),
+      Text('뮤즈는 늘 5세트, 나머지는 최근 성적이 우연을 넘는 쪽에 세트를 더합니다.', style: TextStyle(fontSize: 11, color: Colors.grey.shade700, height: 1.4)),
       for (final x in reasons) Text('· $x', style: TextStyle(fontSize: 11, color: Colors.grey.shade700, height: 1.4)),
       const SizedBox(height: 6),
       for (final (key, name, c) in kBuyGroups)
@@ -80,7 +84,7 @@ class BriefingBuyCard extends StatelessWidget {
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: c.withValues(alpha: 0.35))),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('$name · ${n[key]}세트', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: c)),
+              Text('$name · ${n[key]}세트 · ${buyWon(n[key]!)}', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: c)),
               if (key == 'reverse')
                 Text('위 세 묶음(비인기 · 삼안 · 제미나이) 모두에 나온 번호 1~2개 + 아무도 안 쓴 번호. 맞힐 확률이 높은 게 아니라 비워 둔 번호를 덮습니다.',
                     style: TextStyle(fontSize: 11, color: Colors.grey.shade700, height: 1.4)),
