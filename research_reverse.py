@@ -1,5 +1,9 @@
 # -*- coding: utf-8 -*-
-"""반대로세트 (rv-1.2) — 2026-12-16 사용자 구상 · 서버(GitHub Actions) 전용 저장
+"""반대로세트 (rv-1.3) — 2026-12-16 사용자 구상 · 서버(GitHub Actions) 전용 저장
+
+rv-1.3 (같은 날 사용자 승인 · 1256회부터): 예전 가설 트랙(ht-1.0) 5세트를 재료로 — 공유 번호 중 가설 트랙이 고른 번호는 뺀다
+  (다 빠지면 그대로). 1001~1254회 대조: 가설 트랙도 고른 공유 번호 11.8% · 안 고른 공유 번호 14.8% 출현(우연 13.3%).
+  210가지 대조 중 하나라 우연일 수 있음 — 매주 채점으로 지켜본다. 가설 트랙 등록이 없으면 rv-1.2 와 같다.
 
 rv-1.2 (같은 날 사용자 결정): 공유 번호 = 세 묶음(비인기 · 삼안엔진 · 제미나이) '모두'에 나온 번호.
   그런 번호가 하나도 없는 주에만 두 묶음 이상에 나온 번호로 물러난다. rv-1.1(두 묶음 이상)은 등록된 적 없음.
@@ -27,16 +31,17 @@ import sys
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-ALGO, VERSION = "reverse_set", "rv-1.2"
+ALGO, VERSION = "reverse_set", "rv-1.3"
 COUNCIL = ["council_muse", "council_gpt", "council_claude"]
 
 
-def reverse_sets(groups, seed, n=5):
+def reverse_sets(groups, seed, n=5, avoid=()):
     """groups = 묶음별 사는 세트 목록 [[세트…], …] → (5세트, 공유 번호, 선택 안 된 번호, 모자라서 빌려 쓴 번호) — 순수 함수"""
     use = Counter(x for g in groups for s in g for x in s)
     in_groups = Counter(x for g in groups for x in {x for s in g for x in s})
     shared = sorted(x for x in in_groups if in_groups[x] == len(groups) > 1) \
         or sorted(x for x in in_groups if in_groups[x] >= 2)     # 모든 묶음에 나온 번호 — 없으면 두 묶음 이상
+    shared = [x for x in shared if x not in avoid] or shared     # rv-1.3: 재료(가설 트랙)가 고른 공유 번호는 뺌 — 다 빠지면 그대로
     unused = [x for x in range(1, 46) if x not in use]
     rest = sorted((x for x in use if use[x] == 1), key=lambda x: x)   # 한 번만 쓰인 번호 — 모자랄 때만
     rng = random.Random(seed)
@@ -101,7 +106,10 @@ def publish(url, key, dry_run=False):
         print(f"{target}회 제미나이 번호 대기 — 목요일부터는 비인기 · 삼안엔진만 보고 만듦")
         return None
 
-    sets, shared, unused, borrowed = reverse_sets(groups, target, n_sets)
+    ht = reg("hypothesis_track", {"version": "eq.ht-1.0"}) or []   # 재료 — 예전 가설 트랙 5세트 (없으면 빼는 번호 없음)
+    avoid = {x for s in ht for x in s}
+    sets, shared, unused, borrowed = reverse_sets(groups, target, n_sets, avoid)
+    print(f"재료(가설 트랙)가 고른 번호 {sorted(avoid)}" if avoid else "재료(가설 트랙) 등록 없음 — 빼는 번호 없음")
     print(f"{target}회 반대로세트 — 본 {sum(map(len, groups))}세트 · 공유 번호 {shared} · 선택 안 된 번호 {unused}" + (f" · 모자라 빌린 번호 {borrowed}" if borrowed else ""))
     print(" / ".join(" ".join(map(str, s)) for s in sets))
     if len(sets) < n_sets or dry_run:
@@ -120,6 +128,7 @@ def selfcheck():
     assert shared == [1, 2, 11, 12, 13, 14] and unused == list(range(17, 46)) and not borrowed   # 모두 나온 번호가 없어 두 묶음 이상으로
     _s, _sh, _, _ = reverse_sets([[[1, 2, 3, 4, 5, 6]], [[1, 2, 7, 8, 9, 10]], [[1, 11, 12, 13, 14, 15]]], 3)
     assert _sh == [1] and all(1 in s and 2 not in s for s in _s) and len(_s) == 5                  # 세 묶음 모두에 나온 번호만
+    assert reverse_sets(others, 1255, avoid={1, 2, 11})[1] == [12, 13, 14] and reverse_sets(others, 1255, avoid=set(shared))[1] == shared   # 재료가 고른 공유 번호는 빠짐 · 다 빠지면 그대로
     shared_ = set(shared)
     assert len(sets) == 5 and sets == reverse_sets(others, 1255)[0]                      # 같은 회차 = 같은 결과
     for s in sets:
