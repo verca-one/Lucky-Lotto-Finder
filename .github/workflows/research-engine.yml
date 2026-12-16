@@ -133,7 +133,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
         run: python research_no_overlap.py --publish
-      - name: Reverse sets (반대로세트 rv-1.4 — 사는 세트들의 공유 번호(가설 트랙이 고른 번호는 뺌) 1~2개 + 아무도 안 쓴 번호(한 자리는 안겹침이 고른 번호), 수요일 비인기 뒤 사전 등록)
+      - name: Reverse sets (반대로세트 rv-1.5 — 사는 세트들의 공유 번호(가설 트랙이 고른 번호는 뺌) 1~2개 + 아무도 안 쓴 번호를 세트마다 나눠 담음(안겹침이 고른 번호 먼저 · 모자라면 덜 쓰인 번호), 수요일 비인기 뒤 사전 등록)
         if: ${{ !cancelled() }}
         continue-on-error: true
         env:

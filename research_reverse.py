@@ -1,5 +1,9 @@
 # -*- coding: utf-8 -*-
-"""반대로세트 (rv-1.4) — 2026-12-16 사용자 구상 · 서버(GitHub Actions) 전용 저장
+"""반대로세트 (rv-1.5) — 2026-12-16 사용자 구상 · 서버(GitHub Actions) 전용 저장
+
+rv-1.5 (같은 날 사용자 결정 · 1255회 다시 뽑기부터): 나눠 담기 — '선택 안 된 번호'를 세트마다 돌아가며 한 번씩만 나눠 담고
+  (안겹침이 고른 번호 먼저), 남는 자리는 가장 덜 쓰인 번호로 채운다. 반대로세트끼리는 공유 번호 말고 같은 번호를 다시 쓰지 않는다.
+  rv-1.4 는 선택 안 된 번호가 7개뿐인 주(뮤즈 5세트)에 3세트가 거의 같아졌다(5 · 8 · 11 · 25 · 43 이 모두에).
 
 rv-1.4 (같은 날 사용자 결정 · 1256회부터): 안겹침(no_overlap) 5세트도 재료로 — '선택 안 된 번호' 자리 중 한 자리는
   안겹침이 고른 번호에서 뽑는다(그런 번호가 없으면 rv-1.3 과 같다). 대조: 안 고른 번호 중 재료가 고른 쪽 13~14.8% · 아닌 쪽 12~12.9% (우연 범위 안).
@@ -34,7 +38,7 @@ import sys
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-ALGO, VERSION = "reverse_set", "rv-1.4"
+ALGO, VERSION = "reverse_set", "rv-1.5"
 COUNCIL = ["council_muse", "council_gpt", "council_claude"]
 REDO_ROUNDS = {1255}   # 2026-12-16 사용자 지시 — 이 회차만 새 기준으로 한 번 더 뽑음 (rv-1.0 등록본은 그대로 두고 새 버전으로 나란히 · research_council.REDO_ROUNDS 와 짝)
 
@@ -47,21 +51,29 @@ def reverse_sets(groups, seed, n=5, avoid=(), prefer=()):
         or sorted(x for x in in_groups if in_groups[x] >= 2)     # 모든 묶음에 나온 번호 — 없으면 두 묶음 이상
     shared = [x for x in shared if x not in avoid] or shared     # rv-1.3: 재료(가설 트랙)가 고른 공유 번호는 뺌 — 다 빠지면 그대로
     unused = [x for x in range(1, 46) if x not in use]
-    rest = sorted((x for x in use if use[x] == 1), key=lambda x: x)   # 한 번만 쓰인 번호 — 모자랄 때만
     rng = random.Random(seed)
-    rng.shuffle(rest)
-    pool = unused + rest[:max(0, 8 - len(unused))]   # 한 세트(최대 5자리)를 서로 다르게 뽑을 만큼은 있어야 함
-    mat = [x for x in unused if x in prefer]         # rv-1.4: 재료(안겹침)가 고른 '선택 안 된 번호' — 세트마다 한 자리
-    out = []
-    for i in range(200):
-        if len(out) == n:
+    deal = unused[:]
+    rng.shuffle(deal)
+    deal.sort(key=lambda x: x not in prefer)         # 재료(안겹침)가 고른 번호 먼저 나눠 담음
+    fill = sorted(use)
+    rng.shuffle(fill)
+    fill.sort(key=lambda x: use[x])                  # 모자란 자리 — 가장 덜 쓰인 번호부터
+    out = [rng.sample(shared, min(len(shared), 1 + i % 2)) for i in range(n)]   # 공유 번호 1개 · 2개를 번갈아
+    i = 0
+    for x in deal:                                   # 선택 안 된 번호를 세트마다 돌아가며 한 번씩만
+        if all(len(s) == 6 for s in out):
             break
-        k = min(len(shared), 1 + (len(out) % 2))     # 공유 번호 1개 · 2개를 번갈아
-        m = rng.sample(mat, 1) if mat else []
-        s = sorted(rng.sample(shared, k) + m + rng.sample([x for x in pool if x not in m], 6 - k - len(m)))
-        if s not in out:
-            out.append(s)
-    return out, shared, unused, [x for x in pool if x not in unused]
+        while len(out[i % n]) == 6:
+            i += 1
+        out[i % n].append(x)
+        i += 1
+    borrowed = []
+    for s in out:
+        while len(s) < 6:
+            x = next((x for x in fill if x not in s and x not in borrowed), None) or next(x for x in fill if x not in s)
+            s.append(x)
+            borrowed.append(x)
+    return [sorted(s) for s in out], shared, unused, borrowed
 
 
 def publish(url, key, dry_run=False):
@@ -141,8 +153,8 @@ def selfcheck():
     _s, _sh, _, _ = reverse_sets([[[1, 2, 3, 4, 5, 6]], [[1, 2, 7, 8, 9, 10]], [[1, 11, 12, 13, 14, 15]]], 3)
     assert _sh == [1] and all(1 in s and 2 not in s for s in _s) and len(_s) == 5                  # 세 묶음 모두에 나온 번호만
     assert reverse_sets(others, 1255, avoid={1, 2, 11})[1] == [12, 13, 14] and reverse_sets(others, 1255, avoid=set(shared))[1] == shared   # 재료가 고른 공유 번호는 빠짐 · 다 빠지면 그대로
-    assert all(set(x) & {20, 21} for x in reverse_sets(others, 1255, prefer={1, 20, 21})[0])   # 안겹침이 고른 '선택 안 된 번호'가 세트마다 한 자리 (1 은 쓰인 번호라 해당 없음)
-    assert reverse_sets(others, 1255, prefer={1})[0] == sets                                    # 그런 번호가 없으면 rv-1.3 과 같음
+    assert sum(20 in x or 21 in x for x in reverse_sets(others, 1255, prefer={1, 20, 21})[0]) == 2   # 안겹침이 고른 '선택 안 된 번호'는 먼저 · 서로 다른 세트에
+    assert reverse_sets(others, 1255, prefer={1})[0] == sets                                    # 그런 번호가 없으면 그대로
     shared_ = set(shared)
     assert len(sets) == 5 and sets == reverse_sets(others, 1255)[0]                      # 같은 회차 = 같은 결과
     for s in sets:
@@ -150,7 +162,9 @@ def selfcheck():
     # 선택 안 된 번호가 모자라면 덜 쓰인 번호를 빌림
     full = [list(range(i, i + 6)) for i in range(1, 40, 6)] + [[1, 7, 13, 19, 25, 31]]   # 1~42 사용, 43·44·45 만 남음
     sets, shared, unused, borrowed = reverse_sets([full[:4], full[4:]], 7)
-    assert unused == [43, 44, 45] and len(borrowed) == 5 and len(sets) == 5
+    assert unused == [43, 44, 45] and len(sets) == 5 and all(len(set(s)) == 6 for s in sets)
+    flat = [x for s in sets for x in s if x not in shared]
+    assert len(flat) == len(set(flat)) and {43, 44, 45} <= set(flat)                     # 나눠 담기 — 공유 번호 말고는 세트끼리 안 겹침
     print("reverse selfcheck ok")
 
 
