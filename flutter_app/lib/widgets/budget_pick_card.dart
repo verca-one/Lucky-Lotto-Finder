@@ -1,6 +1,7 @@
 // 본 브리핑 — 구매 금액을 넣으면 그 금액만큼(1,000원 = 1세트) 이번 회차 번호에서 골라 줌 (2026-12-14 사용자 지시)
 //   고르는 순서: 아직 안 쓴 번호를 가장 많이 더하는 세트부터 (한 장이라도 5등 이상인 주를 늘리는 쪽), 같으면 비인기 → 제미나이 → 안겹침.
-//   [이대로 체크]를 누르면 그 세트들만 체크(= 산 번호)로 표시한다. 앱은 계산 · 서버 저장을 하지 않는다 (폰 안 체크만).
+//   고른 세트를 체크상자 목록으로 보여 주고, 체크는 사용자가 하나씩 한다 (2026-12-16 사용자 지시 — 한꺼번에 '산 번호로 표시'하지 않음).
+//   체크 = 산 번호 (폰 안에만 저장 · 아래 묶음 목록의 체크와 같은 값). 앱은 계산 · 서버 저장을 하지 않는다.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -39,6 +40,7 @@ class _BudgetPickCardState extends State<BudgetPickCard> {
   static const _c = Color(0xFFD84315);
   List<BudgetSet> _pool = const [];
   int _n = 0;
+  Set<String> _checked = {};
 
   @override
   void initState() {
@@ -46,14 +48,18 @@ class _BudgetPickCardState extends State<BudgetPickCard> {
     widget.loader().then((p) {
       if (mounted) setState(() => _pool = p);
     }).catchError((_) {});
+    SharedPreferences.getInstance().then((p) {
+      if (mounted) setState(() => _checked = {...?p.getStringList(kBriefingCheckedKey)});
+    });
   }
 
-  Future<void> _apply(List<BudgetSet> picks) async {
+  Future<void> _toggle(String id) async {
     final prefs = await SharedPreferences.getInstance();
-    final keep = (prefs.getStringList(kBriefingCheckedKey) ?? const <String>[]).where((id) => !id.startsWith('${widget.target}:'));
-    await prefs.setStringList(kBriefingCheckedKey, [...keep, for (final p in picks) p.$1]);
+    final all = {...?prefs.getStringList(kBriefingCheckedKey)};   // 다른 곳에서 바꾼 체크를 지우지 않게 다시 읽음
+    all.contains(id) ? all.remove(id) : all.add(id);
+    await prefs.setStringList(kBriefingCheckedKey, all.toList());
     if (!mounted) return;
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text('${picks.length}세트를 산 번호로 체크했습니다')));
+    setState(() => _checked = all);
     widget.onApplied?.call();
   }
 
@@ -87,17 +93,17 @@ class _BudgetPickCardState extends State<BudgetPickCard> {
               '${_n > _pool.length ? ' (나온 번호가 ${_pool.length}세트뿐)' : ''}',
               key: const ValueKey('budget_summary'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
           for (final p in picks)
-            Padding(
-              padding: const EdgeInsets.only(top: 3),
-              child: Text('${p.$2} — ${p.$3.join(' · ')}', style: TextStyle(fontSize: 12.5, color: Colors.grey.shade900)),
+            InkWell(
+              key: ValueKey('budget_check_${p.$1}'),
+              onTap: () => _toggle(p.$1),
+              child: Row(children: [
+                SizedBox(width: 32, height: 32, child: Checkbox(value: _checked.contains(p.$1), activeColor: _c, onChanged: (_) => _toggle(p.$1))),
+                const SizedBox(width: 4),
+                Expanded(child: Text('${p.$2} — ${p.$3.join(' · ')}', style: TextStyle(fontSize: 12.5, color: Colors.grey.shade900))),
+              ]),
             ),
           const SizedBox(height: 6),
-          FilledButton(
-            key: const ValueKey('budget_apply'),
-            style: FilledButton.styleFrom(backgroundColor: _c, visualDensity: VisualDensity.compact),
-            onPressed: () => _apply(picks),
-            child: const Text('이대로 체크 (산 번호로 표시)', style: TextStyle(fontWeight: FontWeight.w800)),
-          ),
+          Text('산 세트를 하나씩 체크하세요 (체크 = 산 번호).', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Colors.grey.shade800)),
           Text('겹치는 번호가 적은 세트부터 골라, 한 장이라도 5등 이상 나올 확률이 높아지게 합니다. 1 · 2등 확률은 어떤 세트든 같습니다.',
               style: TextStyle(fontSize: 10.5, color: Colors.grey.shade600, height: 1.4)),
         ],

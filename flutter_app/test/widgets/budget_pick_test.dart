@@ -17,7 +17,7 @@ void main() {
     expect(budgetPick(pool, 0), isEmpty);
   });
 
-  testWidgets('금액 입력 → 추천 → [이대로 체크] = 그 세트만 이번 회차 산 번호', (t) async {
+  testWidgets('금액 입력 → 체크상자 목록 → 하나씩 체크한 것만 산 번호', (t) async {
     SharedPreferences.setMockInitialValues({kBriefingCheckedKey: ['1255:popularity:1', '1254:popularity:0']});
     var applied = 0;
     await t.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(
@@ -26,10 +26,15 @@ void main() {
     await t.enterText(find.byKey(const ValueKey('budget_input')), '2500');
     await t.pump();
     expect(find.text('2세트 · 2000원 — 번호 12개를 덮음'), findsOneWidget);
-    await t.tap(find.byKey(const ValueKey('budget_apply')));
+    expect(find.byType(Checkbox), findsNWidgets(2));
+    expect(find.byKey(const ValueKey('budget_apply')), findsNothing); // 한꺼번에 체크하는 버튼은 없음
+    await t.tap(find.byKey(const ValueKey('budget_check_1255:hypothesis:0')));
     await t.pumpAndSettle();
     expect(applied, 1);
     expect((await SharedPreferences.getInstance()).getStringList(kBriefingCheckedKey),
-        ['1254:popularity:0', '1255:popularity:0', '1255:hypothesis:0']); // 지난 회차 체크는 그대로 · 이번 회차는 고른 것만
+        ['1255:popularity:1', '1254:popularity:0', '1255:hypothesis:0']); // 누른 것만 더해짐 · 다른 체크는 그대로
+    await t.tap(find.byKey(const ValueKey('budget_check_1255:hypothesis:0')));
+    await t.pumpAndSettle();
+    expect((await SharedPreferences.getInstance()).getStringList(kBriefingCheckedKey), ['1255:popularity:1', '1254:popularity:0']);
   });
 }
