@@ -7,6 +7,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 const kBriefingCheckedKey = 'briefing_set_checked';
 const kMyNumbersKey = 'my_lotto_numbers';
 
+/// 체크가 바뀔 때마다 올라감 — 같은 세트가 두 군데(금액으로 고르기 · 묶음 목록)에 보여도 체크가 같이 바뀌게
+final briefingChecksChanged = ValueNotifier<int>(0);
+
 String _numsKey(List<int> ns) => ([...ns]..sort()).join(',');
 
 class BriefingSetMarks extends StatefulWidget {
@@ -25,6 +28,13 @@ class _BriefingSetMarksState extends State<BriefingSetMarks> {
   void initState() {
     super.initState();
     _load();
+    briefingChecksChanged.addListener(_load);
+  }
+
+  @override
+  void dispose() {
+    briefingChecksChanged.removeListener(_load);
+    super.dispose();
   }
 
   static bool _hasNumbers(List<String> saved, String key) => saved.any((s) {
@@ -52,6 +62,7 @@ class _BriefingSetMarksState extends State<BriefingSetMarks> {
     _checked ? l.remove(widget.id) : l.add(widget.id);
     await prefs.setStringList(kBriefingCheckedKey, l.toList());
     if (mounted) setState(() => _checked = !_checked);
+    briefingChecksChanged.value++;
   }
 
   /// 저장한 번호 — 추천 메뉴들과 같은 형식 · 최대 50개

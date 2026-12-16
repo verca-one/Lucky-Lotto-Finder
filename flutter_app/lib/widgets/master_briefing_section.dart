@@ -136,7 +136,6 @@ class _MasterBriefingSectionState extends State<MasterBriefingSection> {
                     BudgetPickCard(
                       key: ValueKey('budget_${b.targetRound}'),
                       target: b.targetRound,
-                      onApplied: _reload,
                       loader: () async => buyPicks(rounds, b.targetRound, alloc),
                     ),
                     BriefingBuyCard(target: b.targetRound, rounds: rounds, alloc: alloc),
