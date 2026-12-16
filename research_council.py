@@ -72,6 +72,7 @@ def detail_payload(ver, sets, draws, backtest, code=""):
 ALLOC_RECENT = 8       # 최근 몇 회차 성적을 보나
 ALLOC_MIN = 4          # 이만큼 채점된 회차가 있어야 '좋다'고 본다
 CHANCE = 0.8
+REDO_ROUNDS = {1255}                 # 2026-12-16 사용자 지시 — 이 회차만 새 기준(뮤즈 5 · 제미나이 1~2 · 반대로 3~5)으로 몫을 한 번 다시 정함 (예전 몫은 payload.prev)
 LEAD, LEAD_SETS = "council_muse", 5  # 뮤즈는 늘 5세트 (전 회차 채점 1위 · 2026-12-16 사용자 지시 — 성적에 따라 바뀌지 않음)
 
 
@@ -135,7 +136,8 @@ def publish(url, key, dry_run=False):
     states = S.load_states(get)   # 지금 버전 (발전 기록에서 — research_council_evolve.py)
     # 이번 회차 몫 — 한 번 정하면 고정 (등록 세트 수와 어긋나지 않게)
     old = get("research_results", {"select": "payload", "research_type": "eq.briefing_alloc", "target_round": f"eq.{target}", "limit": "1"})
-    if old:
+    redo = bool(old) and target in REDO_ROUNDS and not old[0]["payload"].get("redo")
+    if old and not redo:
         alloc = old[0]["payload"]
     else:
         win_sets = {x["round"]: set(d[:6]) for x, d in zip(wins, draws)}
@@ -152,7 +154,9 @@ def publish(url, key, dry_run=False):
         alloc = allocation(reg_record(regs, win_sets, lambda r: r["algorithm"] == "popularity_pick"),
                            reg_record(regs, win_sets, lambda r: r["algorithm"] == "hypothesis_track" and str(r["version"]).startswith("7183")), eng,
                            reg_record(regs, win_sets, lambda r: r["algorithm"] == "reverse_set"))
-        print(f"{target}회 몫 — {alloc['total']}세트: " + " / ".join(alloc["reasons"]))
+        if redo:
+            alloc.update(redo=True, prev=old[0]["payload"])
+        print(f"{target}회 몫{' (다시 정함)' if redo else ''} — {alloc['total']}세트: " + " / ".join(alloc["reasons"]))
         if not dry_run:
             db.upsert("research_results", [{"research_type": "briefing_alloc", "model_version": "ba-1.0", "training_end_round": w["round"],
                                             "target_round": target, "payload": alloc}],

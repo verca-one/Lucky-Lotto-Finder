@@ -36,6 +36,7 @@ from datetime import datetime, timedelta, timezone
 
 ALGO, VERSION = "reverse_set", "rv-1.4"
 COUNCIL = ["council_muse", "council_gpt", "council_claude"]
+REDO_ROUNDS = {1255}   # 2026-12-16 사용자 지시 — 이 회차만 새 기준으로 한 번 더 뽑음 (rv-1.0 등록본은 그대로 두고 새 버전으로 나란히 · research_council.REDO_ROUNDS 와 짝)
 
 
 def reverse_sets(groups, seed, n=5, avoid=(), prefer=()):
@@ -82,7 +83,8 @@ def publish(url, key, dry_run=False):
     if now >= deadline:
         print(f"{target}회 판매 마감 뒤 — 등록하지 않음")
         return None
-    if get("research_predictions", {"select": "sets", "algorithm": f"eq.{ALGO}", "target_round": f"eq.{target}", "limit": "1"}):
+    if get("research_predictions", {"select": "sets", "algorithm": f"eq.{ALGO}", "target_round": f"eq.{target}", "limit": "1",
+                                    **({"version": f"eq.{VERSION}"} if target in REDO_ROUNDS else {})}):
         print(f"{target}회 반대로세트 — 이미 등록")
         return None
 
@@ -93,6 +95,9 @@ def publish(url, key, dry_run=False):
 
     a = get("research_results", {"select": "payload", "research_type": "eq.briefing_alloc", "target_round": f"eq.{target}", "limit": "1"})
     alloc = a[0]["payload"] if a else {"popularity": 4, "hypothesis": 1}
+    if target in REDO_ROUNDS and not alloc.get("redo"):
+        print(f"{target}회 몫을 새 기준으로 다시 정하기 전 — 등록하지 않음")
+        return None
     n_sets = int(alloc.get("reverse", 3))   # 기본 3세트 · 성적이 좋으면 5세트 (research_council.allocation) — 몫만큼만 만든다
     popular, hyp = reg("popularity_pick"), reg("hypothesis_track", {"version": "like.7183*"})
     if not popular:
