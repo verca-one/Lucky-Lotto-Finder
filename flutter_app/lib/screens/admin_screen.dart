@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/supabase_service.dart' show SupabaseService;
 import 'admin_briefing_hit_check_screen.dart';
 import 'admin_three_eyes_screen.dart';
+import 'admin_avoid_bought_screen.dart';
 import '../services/rpa_unified_prediction.dart' show kRpaActiveModelVersion;
 
 import 'admin_lotto_round_screen.dart';
@@ -247,6 +248,19 @@ class _AdminScreenState extends State<AdminScreen> {
                     ),
                   ],
                 ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            // ── 이미 산 번호 피해서 사기 (엔진 상자 위 · 2026-12-18) — 본 브리핑에서 체크한 세트를 피해 새 세트
+            Card(
+              key: const ValueKey('avoid_bought_menu'),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              child: ListTile(
+                leading: const Icon(Icons.playlist_add_check_circle_rounded, color: Color(0xFF00695C), size: 30),
+                title: const Text('이미 산 번호 피해서 사기', style: TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: const Text('본 브리핑에서 체크한 번호를 산 것으로 보고, 금액만큼 안 겹치는 새 세트를 뽑습니다'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminAvoidBoughtScreen())),
               ),
             ),
             const SizedBox(height: 12),
