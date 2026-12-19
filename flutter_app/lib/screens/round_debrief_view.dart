@@ -329,9 +329,17 @@ class _RoundDebriefViewState extends State<RoundDebriefView> {
           else ...[
             const SizedBox(height: 4),
             for (final s in g.sets)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Row(
+              Container(
+                key: s.rank > 0 ? ValueKey('debrief_win_${g.key}_${s.numbers.join('_')}') : null,
+                margin: const EdgeInsets.only(bottom: 4),
+                // 당첨 세트(5등 이상)는 노란 바탕 · 테두리로 눈에 띄게 (2026-12-20 사용자 지시)
+                padding: s.rank > 0 ? const EdgeInsets.symmetric(horizontal: 4, vertical: 4) : EdgeInsets.zero,
+                decoration: s.rank > 0
+                    ? BoxDecoration(color: const Color(0xFFFFF59D), borderRadius: BorderRadius.circular(8), border: Border.all(color: const Color(0xFFF9A825), width: 2))
+                    : null,
+                child: Wrap( // 당첨 배지가 길면 다음 줄로 (좁은 화면 넘침 방지)
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  runSpacing: 4,
                   children: [
                     ...s.numbers.map(
                       (n) => Padding(
@@ -349,7 +357,7 @@ class _RoundDebriefViewState extends State<RoundDebriefView> {
                       ),
                     ),
                     const SizedBox(width: 4),
-                    if (s.rank > 0) tierBadgeText(kRankLabel[s.rank]!),
+                    if (s.rank > 0) winBadge(kRankLabel[s.rank]!),
                   ],
                 ),
               ),
@@ -368,6 +376,13 @@ class _RoundDebriefViewState extends State<RoundDebriefView> {
       ),
     );
   }
+
+  /// 당첨 표시 — 진한 바탕 · 흰 글자 · 트로피
+  Widget winBadge(String t) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+    decoration: BoxDecoration(color: const Color(0xFFE65100), borderRadius: BorderRadius.circular(6)),
+    child: Text('🏆 $t 당첨', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: Colors.white)),
+  );
 
   Widget tierBadgeText(String t) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
