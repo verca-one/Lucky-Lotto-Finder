@@ -1,6 +1,8 @@
 // 가설 트랙 (ht-1.0) — 제미나이 가설을 검증 전에 바로 쓰는 '상상 예측' 부서. 서버 저장본(research_results · hypothesis_track)만 읽는다.
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'ai_dept_status.dart';
+
 double? _dn(dynamic v) => (v as num?)?.toDouble();
 int _i(dynamic v) => (v as num?)?.toInt() ?? 0;
 
@@ -151,5 +153,17 @@ class HypothesisTrack {
         .limit(1);
     if ((rows as List).isEmpty) return null;
     return HypothesisTrack.fromPayload(Map<String, dynamic>.from(rows.first['payload'] as Map));
+  }
+}
+
+/// 지역 · 현 위치 판매점 추천 카드 아래에 쓸 가설 — 판매점 코드 → 가설 문장 (이번 주 가설 명당 · 아직 없으면 지난 회차)
+Future<Map<String, String>> loadHypothesisStoreNotes() async {
+  try {
+    final target = AiDeptStatus.targetRound(DateTime.now());
+    final t = await HypothesisTrack.load(target) ?? await HypothesisTrack.load(target - 1);
+    if (t == null) return const {};
+    return {for (final s in t.stores) if (t.whyOf(s) != null) s.code: t.whyOf(s)!};
+  } catch (_) {
+    return const {};
   }
 }

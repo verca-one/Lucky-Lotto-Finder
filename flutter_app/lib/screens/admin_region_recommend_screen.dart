@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/research/agent_store_evidence.dart';
+import '../services/research/hypothesis_track.dart' show loadHypothesisStoreNotes;
 import '../services/route/region_research_repository.dart';
 import '../widgets/admin_region_store_widgets.dart';
 import '../widgets/agent_store_widgets.dart' show AgentRegionDeliverySection;
@@ -56,7 +57,12 @@ class _AdminRegionRecommendContentState extends State<AdminRegionRecommendConten
   void initState() {
     super.initState();
     _init();
+    loadHypothesisStoreNotes().then((m) {
+      if (mounted) setState(() => _hypNotes = m);
+    });
   }
+
+  Map<String, String> _hypNotes = const {}; // 제미나이 가설 명당 → 가설 문장
 
   @override
   void dispose() {
@@ -225,6 +231,7 @@ class _AdminRegionRecommendContentState extends State<AdminRegionRecommendConten
                   name: item.store.name, point: item.store.point!),
               evidence: _bundle?.of(item.store.code, agentId: item.store.regionId),
               evidenceLoading: _bundleLoading,
+              hypothesis: _hypNotes[item.store.code],
             ),
           _buildHypotheses(),
         ],

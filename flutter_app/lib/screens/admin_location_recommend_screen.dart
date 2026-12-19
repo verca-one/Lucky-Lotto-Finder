@@ -11,6 +11,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/research/agent_store_evidence.dart';
+import '../services/research/hypothesis_track.dart' show loadHypothesisStoreNotes;
 import '../services/route/external_nav.dart';
 import '../services/route/region_research_repository.dart';
 import '../services/route/route_store_recommender.dart' show RouteGeo;
@@ -62,7 +63,12 @@ class _AdminLocationRecommendContentState extends State<AdminLocationRecommendCo
   void initState() {
     super.initState();
     _init();
+    loadHypothesisStoreNotes().then((m) {
+      if (mounted) setState(() => _hypNotes = m);
+    });
   }
+
+  Map<String, String> _hypNotes = const {}; // 제미나이 가설 명당 → 가설 문장
 
   Future<void> _init() async {
     final prefs = await SharedPreferences.getInstance();
@@ -272,6 +278,7 @@ class _AdminLocationRecommendContentState extends State<AdminLocationRecommendCo
                   name: item.store.name, point: item.store.point!, origin: _origin),
               evidence: _ev(item),
               evidenceLoading: _bundleLoading,
+              hypothesis: _hypNotes[item.store.code],
             ),
         ],
       ],

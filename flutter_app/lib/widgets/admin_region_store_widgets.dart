@@ -227,6 +227,9 @@ class RegionStoreCard extends StatelessWidget {
   /// 지방장 근거 (목록 일괄 조회 결과). null + [evidenceLoading] = 조회 중.
   final AgentStoreEvidence? evidence;
   final bool evidenceLoading;
+
+  /// 제미나이 가설 명당이면 그 가설 문장 (카드 아래에 씀 · 2026-12-20 사용자 지시)
+  final String? hypothesis;
   const RegionStoreCard({
     super.key,
     required this.item,
@@ -235,11 +238,13 @@ class RegionStoreCard extends StatelessWidget {
     required this.onNav,
     this.evidence,
     this.evidenceLoading = false,
+    this.hypothesis,
   });
 
   @override
   Widget build(BuildContext context) {
     final s = item.store;
+    final hyp = hypothesis;
     final ev = evidence;
     return Card(
       margin: const EdgeInsets.fromLTRB(12, 5, 12, 5),
@@ -309,6 +314,22 @@ class RegionStoreCard extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(left: 2, top: 1),
                   child: Text('• $r', style: const TextStyle(fontSize: 11)),
+                ),
+              if (hyp != null)
+                Container(
+                  key: ValueKey('region_hyp_${s.code}'),
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(top: 6),
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF3E5F5),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFF8E24AA).withValues(alpha: 0.4)),
+                  ),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('💡 제미나이 가설 명당', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: Color(0xFF6A1B9A))),
+                    Text('가설: $hyp', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF4A148C), height: 1.35)),
+                  ]),
                 ),
               const SizedBox(height: 4),
               AgentEvidenceCompact(evidence: ev, loading: evidenceLoading, item: item),
