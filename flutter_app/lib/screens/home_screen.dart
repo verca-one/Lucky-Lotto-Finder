@@ -20,6 +20,7 @@ import 'nearby_screen.dart';
 import 'region_screen.dart';
 import 'recommend_screen.dart';
 import 'favorites_tab_screen.dart';
+import 'prime_screen.dart';
 import 'admin_screen.dart';
 import '../services/favorites_notifier.dart';
 import '../services/donation_service.dart';
@@ -70,6 +71,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _userId = prefs.getString('userId') ?? '';
       _isAdmin = prefs.getBool('isAdmin') ?? false;
     });
+    primeNotifier.value = prefs.getBool(kPrimeKey) ?? false;
   }
 
   Future<void> _saveUserId(String userId) async {
@@ -229,13 +231,17 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // 프라임 탭 — 구독한 사람만 (지금은 결제가 없어 관리자 모드에서 미리 보기)
+    final showPrime = primeNotifier.value || _isAdmin;
     final pages = <Widget>[
       const _HomeRankingContent(),
       const NearbyScreen(),
       const RegionScreen(),
       RecommendScreen(key: _recommendKey),
+      if (showPrime) const PrimeScreen(),
       const FavoritesTabScreen(),
     ];
+    if (_selectedBottomTab >= pages.length) _selectedBottomTab = pages.length - 1;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -393,12 +399,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 setState(() => _selectedBottomTab = index);
                 if (changed) AdService.onMenuUsed(context, onAfter: () {});
               },
-              items: const [
-                BottomNavigationBarItem(icon: Icon(Icons.home_rounded), label: '홈'),
-                BottomNavigationBarItem(icon: Icon(Icons.near_me_rounded), label: '주변'),
-                BottomNavigationBarItem(icon: Icon(Icons.map_rounded), label: '지역'),
-                BottomNavigationBarItem(icon: Icon(Icons.auto_awesome_rounded), label: '복권재미'),
-                BottomNavigationBarItem(icon: Icon(Icons.star_rounded), label: '즐겨찾기'),
+              items: [
+                const BottomNavigationBarItem(icon: Icon(Icons.home_rounded), label: '홈'),
+                const BottomNavigationBarItem(icon: Icon(Icons.near_me_rounded), label: '주변'),
+                const BottomNavigationBarItem(icon: Icon(Icons.map_rounded), label: '지역'),
+                const BottomNavigationBarItem(icon: Icon(Icons.auto_awesome_rounded), label: '복권재미'),
+                if (showPrime) const BottomNavigationBarItem(icon: Icon(Icons.workspace_premium_rounded), label: '프라임'),
+                const BottomNavigationBarItem(icon: Icon(Icons.star_rounded), label: '즐겨찾기'),
               ],
             ),
           ),

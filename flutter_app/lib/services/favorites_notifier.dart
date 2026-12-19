@@ -14,3 +14,8 @@ final ValueNotifier<String> loginNotifier = ValueNotifier<String>('');
 
 /// 관리자 모드 켜기 · 끄기 알림 — 관리자도 판매점 카드 카메라(사진 올리기)가 보이게
 final ValueNotifier<bool> adminNotifier = ValueNotifier<bool>(false);
+
+/// 프라임 구독 중인지 — 켜지면 아래 탭에 '프라임'이 생긴다 (폰 안 SharedPreferences [kPrimeKey])
+///   shortcut: 구독 결제 · 영수증 확인이 아직 없어 값을 켜는 곳이 없음, 구독 시스템을 붙일 때 결제 확인 뒤 켤 것
+const kPrimeKey = 'prime_active';
+final ValueNotifier<bool> primeNotifier = ValueNotifier<bool>(false);
