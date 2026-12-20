@@ -39,7 +39,7 @@ MEAN0 = 6 * 6 / 45                                           # 무작위 세트 
 VAR0 = 6 * (6 / 45) * (39 / 45) * (39 / 44)                  # 초기하 분산 0.6145
 GROUPS = [  # (key, algorithm, 고정 version 또는 None=최신, 이름, 역할)
     ("official", "official_final", "fr-1.0", "공식 최종 추천번호", "브리핑 ①"),
-    ("popularity", "popularity_pick", "pop-1.0", "비인기 추천조합", "브리핑 ②"),
+    ("popularity", "popularity_pick", None, "비인기 추천조합", "브리핑 ②"),   # pop-1.x — 고치는 장치(research_popularity_evolve.py)가 버전을 올림
     ("purchase", "purchase_prediction", None, "구매예측 번호", "브리핑 ③"),
     ("number_engine", "number_engine", None, "Number 엔진 기본 조합", "연구소 기록 (브리핑 아님)"),
     ("random", "random_control", None, "무작위 대조군", "연구소 기록 (브리핑 아님)"),
@@ -106,7 +106,7 @@ def load(db, D):
                                           "target_round": f"eq.{N}", "training_end_round": f"eq.{D}"})
     pop = {}
     for t in (D, N):
-        p = db.get("research_results", {"select": "payload", "research_type": "eq.number_popularity", "model_version": "eq.pop-1.0",
+        p = db.get("research_results", {"select": "payload", "research_type": "eq.number_popularity", "model_version": "like.pop-*",
                                         "target_round": f"eq.{t}", "training_end_round": f"eq.{t - 1}"})
         pop[t] = p[0]["payload"] if p else None
     prize = db.get("research_prize_stats", {"select": "round,rank1_winners,rank1_amount,total_sales_amount,rank4_winners,"

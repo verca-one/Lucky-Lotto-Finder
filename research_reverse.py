@@ -1,5 +1,10 @@
 # -*- coding: utf-8 -*-
-"""반대로세트 (rv-1.5) — 2026-12-16 사용자 구상 · 서버(GitHub Actions) 전용 저장
+"""반대로세트 (rv-1.6) — 2026-12-16 사용자 구상 · 서버(GitHub Actions) 전용 저장
+
+rv-1.6 (2026-12-20 사용자 승인 · 1256회부터): 재료 규칙 두 개(① 가설 트랙 빼기 · ② 안겹침 먼저)를 최근 16회차 성적으로 켜고 끈다.
+  매 회차 등록 때 규칙이 뺀 번호 · 남긴 번호 · 먼저 쓴 번호 · 나머지를 research_results(reverse_rules)에 적고(규칙이 꺼져 있어도 적음),
+  추첨된 기록이 16회차 모이면 ① 뺀 공유 번호가 남긴 공유 번호보다 더 많이 나왔으면 끔 ② 먼저 쓴 번호가 나머지보다 덜 나왔으면 끔.
+  다시 규칙 쪽이 나아지면 켠다. 16회차가 모이기 전에는 둘 다 켬(1001~1254회 대조 결과대로).
 
 rv-1.5 (같은 날 사용자 결정 · 1255회 다시 뽑기부터): 나눠 담기 — '선택 안 된 번호'를 세트마다 돌아가며 한 번씩만 나눠 담고
   (안겹침이 고른 번호 먼저), 남는 자리는 가장 덜 쓰인 번호로 채운다. 반대로세트끼리는 공유 번호 말고 같은 번호를 다시 쓰지 않는다.
@@ -38,7 +43,8 @@ import sys
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-ALGO, VERSION = "reverse_set", "rv-1.5"
+ALGO, VERSION = "reverse_set", "rv-1.6"
+RULES_TYPE, RULE_ROUNDS = "reverse_rules", 16
 COUNCIL = ["council_muse", "council_gpt", "council_claude"]
 REDO_ROUNDS = {1255}   # 2026-12-16 사용자 지시 — 이 회차만 새 기준으로 한 번 더 뽑음 (rv-1.0 등록본은 그대로 두고 새 버전으로 나란히 · research_council.REDO_ROUNDS 와 짝)
 
@@ -74,6 +80,22 @@ def reverse_sets(groups, seed, n=5, avoid=(), prefer=()):
             s.append(x)
             borrowed.append(x)
     return [sorted(s) for s in out], shared, unused, borrowed
+
+
+def rule_state(rows, wins):
+    """rows = 지난 회차 규칙 기록 [{target_round, payload}], wins = {회차: 당첨번호 set} → (avoid 켬, prefer 켬, 표) — 순수 함수"""
+    done = sorted((r for r in rows if r["target_round"] in wins), key=lambda r: r["target_round"])[-RULE_ROUNDS:]
+
+    def rate(key):
+        n = sum(len(r["payload"][key]) for r in done)
+        return (sum(len(set(r["payload"][key]) & wins[r["target_round"]]) for r in done) / n) if n else None
+    t = {k: rate(k) for k in ("avoided", "kept", "preferred", "others")}
+    t["rounds"] = len(done)
+    if len(done) < RULE_ROUNDS:
+        return True, True, t
+    avoid_on = not (t["avoided"] is not None and t["kept"] is not None and t["avoided"] > t["kept"])
+    prefer_on = not (t["preferred"] is not None and t["others"] is not None and t["preferred"] < t["others"])
+    return avoid_on, prefer_on, t
 
 
 def publish(url, key, dry_run=False):
@@ -131,7 +153,18 @@ def publish(url, key, dry_run=False):
     ht = reg("hypothesis_track", {"version": "eq.ht-1.0"}) or []   # 재료 — 예전 가설 트랙 5세트 (없으면 빼는 번호 없음)
     avoid = {x for s in ht for x in s}
     prefer = {x for s in (reg("no_overlap") or []) for x in s}     # 재료 — 안겹침 5세트 (없으면 한 자리도 무작위)
-    sets, shared, unused, borrowed = reverse_sets(groups, target, n_sets, avoid, prefer)
+    # rv-1.6: 재료 규칙 켜고 끄기 — 지난 16회차 기록으로
+    wins = {x["round"]: {x[f"num{i}"] for i in range(1, 7)} for x in get("lotto_winning_numbers", {
+        "select": "round,num1,num2,num3,num4,num5,num6", "order": "round.desc", "limit": "40"})}
+    hist = get("research_results", {"select": "target_round,payload", "research_type": f"eq.{RULES_TYPE}",
+                                    "target_round": f"lt.{target}", "order": "target_round.desc", "limit": "40"})
+    avoid_on, prefer_on, table = rule_state(hist, wins)
+    print(f"재료 규칙 — ① 가설 트랙 빼기 {'켬' if avoid_on else '끔'} · ② 안겹침 먼저 {'켬' if prefer_on else '끔'} (기록 {table['rounds']}회차 · {table})")
+    _, raw_shared, raw_unused, _ = reverse_sets(groups, target, n_sets)
+    rules = {"avoid_on": avoid_on, "prefer_on": prefer_on, "table": table,
+             "avoided": [x for x in raw_shared if x in avoid], "kept": [x for x in raw_shared if x not in avoid],
+             "preferred": [x for x in raw_unused if x in prefer], "others": [x for x in raw_unused if x not in prefer]}
+    sets, shared, unused, borrowed = reverse_sets(groups, target, n_sets, avoid if avoid_on else (), prefer if prefer_on else ())
     print(f"재료(안겹침)가 고른 번호 {sorted(prefer)}" if prefer else "재료(안겹침) 등록 없음 — 한 자리도 무작위")
     print(f"재료(가설 트랙)가 고른 번호 {sorted(avoid)}" if avoid else "재료(가설 트랙) 등록 없음 — 빼는 번호 없음")
     print(f"{target}회 반대로세트 — 본 {sum(map(len, groups))}세트 · 공유 번호 {shared} · 선택 안 된 번호 {unused}" + (f" · 모자라 빌린 번호 {borrowed}" if borrowed else ""))
@@ -143,6 +176,9 @@ def publish(url, key, dry_run=False):
         "sets": sets, "generated_at": now.isoformat(), "deadline_at": deadline.isoformat(),
         "pre_deadline": True, "locked": True, "status": "pending"}],
         on_conflict="algorithm,version,target_round", ignore_duplicates=True)
+    db.upsert("research_results", [{"research_type": RULES_TYPE, "model_version": VERSION, "training_end_round": w["round"],
+                                    "target_round": target, "payload": rules}],
+              on_conflict="research_type,model_version,training_end_round,target_round")
     return sets
 
 
@@ -155,6 +191,12 @@ def selfcheck():
     assert reverse_sets(others, 1255, avoid={1, 2, 11})[1] == [12, 13, 14] and reverse_sets(others, 1255, avoid=set(shared))[1] == shared   # 재료가 고른 공유 번호는 빠짐 · 다 빠지면 그대로
     assert sum(20 in x or 21 in x for x in reverse_sets(others, 1255, prefer={1, 20, 21})[0]) == 2   # 안겹침이 고른 '선택 안 된 번호'는 먼저 · 서로 다른 세트에
     assert reverse_sets(others, 1255, prefer={1})[0] == sets                                    # 그런 번호가 없으면 그대로
+    # rv-1.6 규칙 켜고 끄기 — 16회차 전엔 켬 · 뺀 번호가 더 나오면 ① 끔 · 먼저 쓴 번호가 덜 나오면 ② 끔
+    mk = lambda t, a, k, p, o: {"target_round": t, "payload": {"avoided": a, "kept": k, "preferred": p, "others": o}}
+    w_ = {t: {1, 2, 3, 4, 5, 6} for t in range(100, 120)}
+    assert rule_state([mk(t, [1], [40], [2], [41]) for t in range(100, 115)], w_)[:2] == (True, True)       # 15회차 — 아직 켬
+    assert rule_state([mk(t, [1], [40], [2], [41]) for t in range(100, 116)], w_)[:2] == (False, True)      # 뺀 1 이 늘 나옴 → ① 끔
+    assert rule_state([mk(t, [40], [1], [41], [2]) for t in range(100, 116)], w_)[:2] == (True, False)      # 먼저 쓴 41 이 안 나옴 → ② 끔
     shared_ = set(shared)
     assert len(sets) == 5 and sets == reverse_sets(others, 1255)[0]                      # 같은 회차 = 같은 결과
     for s in sets:

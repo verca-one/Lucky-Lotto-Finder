@@ -311,6 +311,12 @@ def publish(url, key, dry_run=False):
         r.raise_for_status()
         return r.json()
 
+    # 고치는 장치(research_popularity_evolve.py)가 정한 지금 설정 — 기록이 없으면 pop-1.0 그대로 (2026-12-20)
+    global FEATURES, RIDGE, VERSION
+    import research_popularity_evolve as evolve
+    cfg = evolve.current_config(get)
+    FEATURES, RIDGE, VERSION = list(cfg["features"]), float(cfg["ridge"]), cfg["version"]
+    print(f"인기도 모델 설정 {VERSION} — 특징 {len(FEATURES)}개 · 릿지 {RIDGE}")
     validation = run(db)
     data = load_rounds(db)
     wins = db.select_all("lotto_winning_numbers", {"select": "round,draw_date,num1,num2,num3,num4,num5,num6", "order": "round.asc"})

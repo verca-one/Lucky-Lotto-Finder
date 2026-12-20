@@ -103,7 +103,7 @@ class NumberPopularity {
         .from('research_results')
         .select('target_round,training_end_round,payload')
         .eq('research_type', 'number_popularity')
-        .eq('model_version', 'pop-1.0')
+        .like('model_version', 'pop-%') // pop-1.x
         .eq('target_round', target)
         .eq('training_end_round', target - 1)
         .limit(1);

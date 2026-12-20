@@ -48,7 +48,7 @@ MAX_RULES = 3
 W_RANGE = (0.3, 1.2)      # 보완 규칙 힘 (가설 트랙 가설 힘 W_CAP 3.0 보다 작게)
 AREAS = [  # (key, algorithm, 고정 버전, 먼저 고를 버전, 이름)
     ("official", "official_final", "fr-1.0", [], "① 엔진 추천번호"),
-    ("popularity", "popularity_pick", "pop-1.0", [], "② 비인기 추천조합"),
+    ("popularity", "popularity_pick", None, [], "② 비인기 추천조합"),   # pop-1.x
     ("purchase", "purchase_prediction", None, [], "③ 구매예측 번호"),
     ("hypothesis", "hypothesis_track", None, ["7183-1.1", "7183-1.0", "ht-1.0-sat", "ht-1.0"], "④ 제미나이 추천번호"),
 ]
