@@ -45,5 +45,6 @@ void main() {
         '제미나이 추천번호 · 3세트 · 3,000원', '반대로 · 3세트 · 3,000원']) {
       expect(find.text(x), findsOneWidget, reason: x);
     }
+    expect(find.text('일반제공'), findsNWidgets(2)); // 제미나이 3세트 중 앞 2세트만 복권재미로 나감
   });
 }

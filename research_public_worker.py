@@ -243,7 +243,7 @@ def run(db):
     return result
 
 
-GEMINI_SETS = 2
+GEMINI_SETS = 2   # 앱 briefing_buy_card.kPublicGeminiSets (본 브리핑 '일반제공' 표시) 와 짝
 
 
 def publish_gemini(db):

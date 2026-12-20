@@ -55,6 +55,9 @@ List<BudgetSet> buyPicks(List<HitRound> rounds, int target, Map<String, dynamic>
   ];
 }
 
+/// 일반 사용자에게 나가는 제미나이 세트 수 (서버 research_public_worker.GEMINI_SETS 와 짝)
+const kPublicGeminiSets = 2;
+
 class BriefingBuyCard extends StatelessWidget {
   final int target;
   final List<HitRound> rounds;
@@ -93,7 +96,18 @@ class BriefingBuyCard extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(_wait[key] ?? '월요일 공개 뒤 서버가 등록합니다', style: TextStyle(fontSize: 12, color: Colors.orange.shade900)),
                 ),
-              for (final p in mine)
+              for (final p in mine) ...[
+                // 제미나이 앞 2세트는 일반 사용자(복권재미 '복권명당 추천번호')에게도 나감 — research_public_worker.GEMINI_SETS
+                if (key == 'hypothesis' && int.parse(p.$1.split(':')[2]) < kPublicGeminiSets)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6, left: 30),
+                    child: Container(
+                      key: ValueKey('public_tag_${p.$1}'),
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                      decoration: BoxDecoration(color: const Color(0xFF1565C0), borderRadius: BorderRadius.circular(6)),
+                      child: const Text('일반제공', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900, color: Colors.white)),
+                    ),
+                  ),
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: BriefingSetMarks(id: p.$1, numbers: p.$3, child: Row(
@@ -101,6 +115,7 @@ class BriefingBuyCard extends StatelessWidget {
                     children: [for (final v in p.$3) lottoBall(v, size: 28)],
                   )),
                 ),
+              ],
             ]),
           );
         }(),
