@@ -2,7 +2,8 @@
 일반 사용자 공개 Worker — 구매예측번호 3세트 + 공개 연구 1개 요약 (research_v8_public.sql)
 
 * 읽기: research_results (research_type = purchase_model), lotto_winning_numbers — 읽기 전용, 수정·삭제 없음
-* 쓰기: research_public_purchase, research_public_study 만 (service_role 키, GitHub Actions 에서만)
+* 쓰기: research_public_purchase, research_public_study, research_public_gemini 만 (service_role 키, GitHub Actions 에서만)
+* research_public_gemini (research_v18_public_gemini.sql, 2026-12-20): 복권재미 '제미나이 추천번호' — 7183 등록본 앞 2세트만
 * 공개 행에는 요약만 넣는다: 번호·판매 비율·상태·짧은 설명. 모델 계수·내부 로그·전체 연구 데이터는 넣지 않는다.
 * 외부 사이트 접속 없음 (Supabase REST 만 사용).
 
@@ -242,6 +243,28 @@ def run(db):
     return result
 
 
+GEMINI_SETS = 2
+
+
+def publish_gemini(db):
+    """복권재미 '제미나이 추천번호' — 이번 회차 7183 에이전트 사전 등록본(본 브리핑 제미나이) 앞 2세트만 공개. 등록 전이면 아무것도 안 함."""
+    latest = db.get("lotto_winning_numbers", {"select": "round", "order": "round.desc", "limit": "1"})
+    if not latest:
+        return
+    target = int(latest[0]["round"]) + 1
+    reg = db.get("research_predictions", {"select": "version,sets,generated_at", "algorithm": "eq.hypothesis_track",
+                                         "version": "like.7183*", "target_round": f"eq.{target}",
+                                         "order": "generated_at.asc", "limit": "1"})   # 처음 등록본 = 브리핑이 보여 준 것
+    sets = [sorted(int(n) for n in x) for x in (reg[0]["sets"] if reg else [])[:GEMINI_SETS] if len(x) == 6]
+    if len(sets) < GEMINI_SETS:
+        print(f"  제미나이 추천번호: {target}회 등록 전 (화 17시) — 공개 안 함")
+        return
+    db.upsert("research_public_gemini", {"target_round": target, "version": reg[0]["version"], "sets": sets,
+                                         "registered_at": reg[0]["generated_at"], "is_public_approved": True,
+                                         "updated_at": now_iso()}, "target_round")
+    print(f"  제미나이 추천번호: {target}회 {len(sets)}세트 공개")
+
+
 def record_run(db, result, error):
     """같은 목표 회차의 최신 파이프라인 실행 기록에 공개 단계 결과를 덧붙인다 (실패면 success → partial)."""
     target = (result or {}).get("target")
@@ -283,6 +306,10 @@ def main():
     except Exception as e:  # 기록 후 실패로 종료
         error = str(e)[:300]
         print(f"공개 실패: {error}")
+    try:
+        publish_gemini(db)
+    except Exception as e:  # 표가 아직 없으면(SQL 미실행) 여기서만 실패 — 구매예측 공개에는 영향 없음
+        print(f"제미나이 추천번호 공개 실패: {str(e)[:200]}")
     if a.record_run and not a.dry_run:
         if result is None:
             latest = db.get("lotto_winning_numbers", {"select": "round", "order": "round.desc", "limit": "1"})
