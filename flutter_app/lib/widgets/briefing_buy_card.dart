@@ -1,6 +1,6 @@
-// 본 브리핑 '이번 회차 번호' (2026-12-16 사용자 지시) — 비인기 · 삼안엔진 · 제미나이. 1만 원(10세트)에서 성적이 좋으면 1만 5천 원(15세트)까지.
-//   몫은 서버(research_council.py allocation)가 회차마다 정해 저장한다 — 앱은 그 몫대로 등록본의 앞에서부터 보여 주기만 한다.
-//   삼안엔진은 서버가 몫만큼만 번호를 만든다.
+// 본 브리핑 '이번 회차 번호' — 2026-12-20 사용자 지시로 회차 채점과 같은 구성으로 되돌림:
+//   공식 최종 추천번호 · 비인기 · 구매예측 · 제미나이 각 5세트 = 20세트 (회차 검증 '추천번호 채점 (①~③ · 제미나이)' 와 같은 세트).
+//   서버 몫(briefing_alloc) · 삼안엔진 · 반대로는 등록 · 채점만 계속 — 여기에는 보이지 않는다.
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -11,13 +11,10 @@ import 'purchase_recommend_card.dart' show lottoBall;
 
 /// (묶음 key, 이름, 색) — 보여 주는 순서
 const kBuyGroups = [
-  ('popularity', '비인기', Color(0xFF6A1B9A)),
-  ('council_muse', '삼안 · 뮤즈', Color(0xFF283593)),
-  ('council_gpt', '삼안 · 지피티', Color(0xFF283593)),
-  ('council_claude', '삼안 · 클로드', Color(0xFF283593)),
+  ('official', '공식 최종 추천번호', Color(0xFF455A64)),
+  ('popularity', '비인기 추천조합', Color(0xFF6A1B9A)),
+  ('purchase', '구매예측 번호', Color(0xFF00695C)),
   ('hypothesis', '제미나이 추천번호', Color(0xFF4527A0)),
-  // 반대로세트 (2026-12-16) — 위 세트들의 공유 번호 1~2개 + 아무도 안 쓴 번호. 서버 몫(10~15세트) 밖의 추가 5세트
-  ('reverse', '반대로', Color(0xFF00695C)),
 ];
 
 
@@ -32,16 +29,8 @@ Future<Map<String, dynamic>?> loadBriefingAlloc(int target) async {
   return l.isEmpty ? null : Map<String, dynamic>.from(l.first['payload'] as Map);
 }
 
-/// 묶음별 세트 수 (순수 함수) — 몫이 아직 없으면 기본 15세트(비인기 4 · 뮤즈 5 · 지피티 1 · 클로드 1 · 제미나이 1 · 반대로 3)
-Map<String, int> buyCounts(Map<String, dynamic>? alloc) {
-  final c = Map<String, dynamic>.from(alloc?['council'] as Map? ?? const {});
-  return {
-    'popularity': (alloc?['popularity'] as num?)?.toInt() ?? 4,
-    for (final k in ['council_muse', 'council_gpt', 'council_claude']) k: (c[k] as num?)?.toInt() ?? (k == 'council_muse' ? 5 : 1),
-    'hypothesis': (alloc?['hypothesis'] as num?)?.toInt() ?? 1,
-    'reverse': (alloc?['reverse'] as num?)?.toInt() ?? 3,
-  };
-}
+/// 묶음별 세트 수 (순수 함수) — 회차 채점과 같이 묶음마다 5세트 (서버 몫은 쓰지 않음 · 2026-12-20)
+Map<String, int> buyCounts(Map<String, dynamic>? alloc) => {for (final (k, _, _) in kBuyGroups) k: 5};
 
 /// 이번 회차에 보여 줄 세트 (순수 함수) — (체크 id, 이름, 번호). 아직 등록 안 된 묶음은 빠진다
 List<BudgetSet> buyPicks(List<HitRound> rounds, int target, Map<String, dynamic>? alloc) {
@@ -64,19 +53,17 @@ class BriefingBuyCard extends StatelessWidget {
   final Map<String, dynamic>? alloc;
   const BriefingBuyCard({super.key, required this.target, required this.rounds, this.alloc});
 
-  static const _wait = {'popularity': '수요일 0시에 나옵니다', 'hypothesis': '화요일 17시에 제미나이가 뽑습니다', 'reverse': '수요일 비인기가 나온 뒤에 만듭니다'};
+  static const _wait = {'popularity': '수요일 0시에 나옵니다', 'hypothesis': '화요일 17시에 제미나이가 뽑습니다'};
 
   @override
   Widget build(BuildContext context) {
     final n = buyCounts(alloc);
     final picks = buyPicks(rounds, target, alloc);
     final total = n.values.fold(0, (a, b) => a + b);
-    final reasons = [for (final x in (alloc?['reasons'] as List? ?? const [])) '$x'];
     return Column(key: const ValueKey('briefing_buy'), crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('이번 주 추천번호 ${buyWon(total)} ($total세트)',
           key: const ValueKey('buy_total'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Color(0xFFBF360C))),
-      Text('뮤즈는 늘 5세트, 나머지는 최근 성적이 우연을 넘는 쪽에 세트를 더합니다.', style: TextStyle(fontSize: 11, color: Colors.grey.shade700, height: 1.4)),
-      for (final x in reasons) Text('· $x', style: TextStyle(fontSize: 11, color: Colors.grey.shade700, height: 1.4)),
+      Text('공식 · 비인기 · 구매예측 · 제미나이 각 5세트 — 회차 채점과 같은 세트입니다.', style: TextStyle(fontSize: 11, color: Colors.grey.shade700, height: 1.4)),
       const SizedBox(height: 6),
       for (final (key, name, c) in kBuyGroups)
         () {
@@ -88,9 +75,6 @@ class BriefingBuyCard extends StatelessWidget {
             decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: c.withValues(alpha: 0.35))),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('$name · ${n[key]}세트 · ${buyWon(n[key]!)}', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: c)),
-              if (key == 'reverse')
-                Text('위 세 묶음(비인기 · 삼안 · 제미나이) 모두에 나온 번호 1~2개 + 아무도 안 쓴 번호. 맞힐 확률이 높은 게 아니라 비워 둔 번호를 덮습니다.',
-                    style: TextStyle(fontSize: 11, color: Colors.grey.shade700, height: 1.4)),
               if (mine.isEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),

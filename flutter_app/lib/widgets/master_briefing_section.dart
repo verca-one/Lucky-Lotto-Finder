@@ -104,7 +104,7 @@ class _MasterBriefingSectionState extends State<MasterBriefingSection> {
               onPressed: _reload,
             ),
           ]),
-          Text('이번 회차 번호는 비인기 · 삼안엔진 · 제미나이 · 반대로입니다. 기본 15세트(만 오천 원), 최근 성적이 좋은 쪽에 세트를 더해 최대 20세트(2만 원).',
+          Text('이번 회차 번호는 공식 최종 추천번호 · 비인기 · 구매예측 · 제미나이 각 5세트(2만 원)입니다. 회차 채점과 같은 세트입니다.',
               style: TextStyle(fontSize: 10.5, color: Colors.grey.shade600)),
           const SizedBox(height: 6),
           // 제미나이 이번 주 진척도 (화~금 나눠 돌리기)
@@ -123,7 +123,7 @@ class _MasterBriefingSectionState extends State<MasterBriefingSection> {
               return BriefingSection(
                 key: const ValueKey('buy_section'),
                 title: '이번 주 추천번호 — ${b.targetRound}회 · ${buyWon(total)}',
-                subtitle: '비인기 · 삼안엔진(뮤즈 · 지피티 · 클로드) · 제미나이 · 반대로',
+                subtitle: '공식 · 비인기 · 구매예측 · 제미나이',
                 icon: Icons.confirmation_number_rounded,
                 color: const Color(0xFFD84315),
                 children: [
