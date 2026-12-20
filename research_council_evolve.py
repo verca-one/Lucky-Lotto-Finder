@@ -124,6 +124,8 @@ def publish(url, key, dry_run=False):
                       on_conflict="research_type,model_version,training_end_round,target_round")
 
     for k, _ver, _fname, name, view in S.ENGINES:
+        if k != "council_muse":   # 2026-12-20 — 지피티 · 클로드 엔진은 없앰(등록 중단), 조수는 뮤즈만
+            continue
         st = states[k]
         if get("research_results", {"select": "id", "research_type": "eq.council_evolve", "model_version": f"eq.{k}", "target_round": f"eq.{target}", "limit": "1"}):
             print(f"{target}회 {k} — 이번 회차는 이미 처리함")

@@ -161,7 +161,8 @@ def publish(url, key, dry_run=False):
             db.upsert("research_results", [{"research_type": "briefing_alloc", "model_version": "ba-1.0", "training_end_round": w["round"],
                                             "target_round": target, "payload": alloc}],
                       on_conflict="research_type,model_version,training_end_round,target_round")
-    jobs = [(key_, states[key_]["cur_ver"], states[key_]["cur_code"], int(alloc["council"].get(key_, 1))) for key_, *_ in S.ENGINES]
+    # 2026-12-20 사용자 지시 — 본 브리핑은 공식 · 비인기 · 구매예측 · 제미나이 · 뮤즈 각 5세트, 나머지는 없앰: 삼안엔진은 뮤즈만 5세트 등록 (지피티 · 클로드 등록 중단 · 지난 기록은 그대로)
+    jobs = [(key_, states[key_]["cur_ver"], states[key_]["cur_code"], LEAD_SETS) for key_, *_ in S.ENGINES if key_ == LEAD]
     def save_detail(algo, ver, sets, code):
         """삼안엔진 화면용 상세 (회차당 한 번) — 번호별 근거 · 고정수 · 그 버전의 두 구간 되짚기"""
         if dry_run or get("research_results", {"select": "id", "research_type": "eq.council_detail", "model_version": f"eq.{algo}",

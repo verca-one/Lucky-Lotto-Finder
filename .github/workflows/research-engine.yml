@@ -134,20 +134,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
         run: python research_council.py --publish
-      - name: No-overlap sets (⑤ 안겹침 추천번호 — 반대로세트의 재료(rv-1.4) · 안 겹치는 5세트 사전 등록, 판매 마감 전만)
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-        run: python research_no_overlap.py --publish
-      - name: Reverse sets (반대로세트 rv-1.6 · 재료 규칙은 최근 16회차 성적으로 켜고 끔 — 사는 세트들의 공유 번호(가설 트랙이 고른 번호는 뺌) 1~2개 + 아무도 안 쓴 번호를 세트마다 나눠 담음(안겹침이 고른 번호 먼저 · 모자라면 덜 쓰인 번호), 수요일 비인기 뒤 사전 등록)
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-        run: python research_reverse.py --publish
+      # ⑤ 안겹침 · 반대로세트는 2026-12-20 사용자 지시로 없앰 (등록 중단 · research_no_overlap.py · research_reverse.py 코드와 지난 기록 · 채점은 남김)
       - name: Engine review (중앙 엔진 복기·지방장 성적표·비서 복기 브리핑)
         if: ${{ !cancelled() }}
         continue-on-error: true

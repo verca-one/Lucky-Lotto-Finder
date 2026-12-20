@@ -1,5 +1,5 @@
 // 본 브리핑 '이번 회차 번호' — 2026-12-20 사용자 지시로 회차 채점과 같은 구성으로 되돌림:
-//   공식 최종 추천번호 · 비인기 · 구매예측 · 제미나이 각 5세트 = 20세트 (회차 검증 '추천번호 채점 (①~③ · 제미나이)' 와 같은 세트).
+//   공식 최종 추천번호 · 비인기 · 구매예측 · 제미나이 각 5세트 = 20세트 + 뮤즈 5세트(같은 날 '뮤즈도 추가') = 25세트 (회차 검증 '추천번호 채점 (①~③ · 제미나이)' 와 같은 세트).
 //   서버 몫(briefing_alloc) · 삼안엔진 · 반대로는 등록 · 채점만 계속 — 여기에는 보이지 않는다.
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -15,6 +15,7 @@ const kBuyGroups = [
   ('popularity', '비인기 추천조합', Color(0xFF6A1B9A)),
   ('purchase', '구매예측 번호', Color(0xFF00695C)),
   ('hypothesis', '제미나이 추천번호', Color(0xFF4527A0)),
+  ('council_muse', '뮤즈 엔진', Color(0xFF283593)), // 2026-12-20 사용자 지시 '뮤즈도 추가' — 서버는 뮤즈를 늘 5세트 등록 (research_council.LEAD_SETS)
 ];
 
 
@@ -63,7 +64,7 @@ class BriefingBuyCard extends StatelessWidget {
     return Column(key: const ValueKey('briefing_buy'), crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('이번 주 추천번호 ${buyWon(total)} ($total세트)',
           key: const ValueKey('buy_total'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Color(0xFFBF360C))),
-      Text('공식 · 비인기 · 구매예측 · 제미나이 각 5세트 — 회차 채점과 같은 세트입니다.', style: TextStyle(fontSize: 11, color: Colors.grey.shade700, height: 1.4)),
+      Text('공식 · 비인기 · 구매예측 · 제미나이 · 뮤즈 각 5세트입니다.', style: TextStyle(fontSize: 11, color: Colors.grey.shade700, height: 1.4)),
       const SizedBox(height: 6),
       for (final (key, name, c) in kBuyGroups)
         () {
